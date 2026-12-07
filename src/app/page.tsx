@@ -16,7 +16,7 @@ const initialTasks: Task[] = [];
 const demoTaskIds = new Set(["t1", "t2", "t3", "t4"]);
 
 const navItems = [
-  ["⌂", "Overview"], ["▤", "My plans"], ["◷", "Schedule"], ["▥", "Insights"]
+  ["⌂", "Home"], ["▤", "Tasks"], ["◷", "Planner"], ["▥", "Analytics"], ["◉", "Focus Mode"], ["▧", "Library"], ["⚙", "Settings"]
 ];
 
 function dateLabel() {
@@ -129,7 +129,12 @@ function AuthScreen({ onGuest, onAuthenticated }: { onGuest: () => void; onAuthe
 
 export default function Home() {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
-  const [activeNav, setActiveNav] = useState("Overview");
+  const [activeNav, setActiveNav] = useState("Home");
+  const [focusSeconds, setFocusSeconds] = useState(1500);
+  const [focusRunning, setFocusRunning] = useState(false);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [newNote, setNewNote] = useState("");
+  const [lightMode, setLightMode] = useState(false);
   const [filter, setFilter] = useState("All");
   const [showAdd, setShowAdd] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -166,6 +171,16 @@ export default function Home() {
   useEffect(() => {
     if (loaded) localStorage.setItem("kivora-tasks-v1", JSON.stringify(tasks));
   }, [tasks, loaded]);
+
+  useEffect(() => {
+    try { setNotes(JSON.parse(localStorage.getItem("kivora-notes-v1") || "[]") as string[]); setLightMode(localStorage.getItem("kivora-light-mode") === "true"); } catch { /* Empty personal library. */ }
+  }, []);
+  useEffect(() => {
+    if (!focusRunning) return;
+    const timer = window.setInterval(() => setFocusSeconds(value => { if (value <= 1) { window.clearInterval(timer); setFocusRunning(false); return 0; } return value - 1; }), 1000);
+    return () => window.clearInterval(timer);
+  }, [focusRunning]);
+  function saveNotes(next: string[]) { setNotes(next); localStorage.setItem("kivora-notes-v1", JSON.stringify(next)); }
 
   const completed = tasks.filter(t => t.done).length;
   const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0;
@@ -205,7 +220,7 @@ export default function Home() {
   if (showAuth) return <AuthScreen onGuest={() => setShowAuth(false)} onAuthenticated={() => setShowAuth(false)} />;
 
   return (
-    <main className="app-shell">
+    <main className={lightMode ? "app-shell light-mode" : "app-shell"}>
       <aside className="sidebar">
         <a className="brand" href="#" aria-label="Kivora home"><span className="brand-mark">k</span><span>kivora</span></a>
         <div className="workspace-label">WORKSPACE</div>
@@ -213,7 +228,7 @@ export default function Home() {
           {navItems.map(([icon, label]) => (
             <button key={label} className={activeNav === label ? "nav-item active" : "nav-item"} onClick={() => setActiveNav(label)}>
               <span className="nav-icon">{icon}</span>{label}
-              {label === "My plans" && <span className="nav-count">{tasks.length}</span>}
+              {label === "Tasks" && <span className="nav-count">{tasks.length}</span>}
             </button>
           ))}
         </nav>
@@ -252,7 +267,7 @@ export default function Home() {
             <button className="primary-button" onClick={() => setShowAdd(true)}><span>＋</span> Add a task</button>
           </section>
 
-          {activeNav === "Overview" && <>
+          {activeNav === "Home" && <>
           <section className="summary-grid">
             <article className="summary-card progress-card">
               <div className="card-topline"><span className="card-label">PLAN COMPLETION</span><span className="trend">TODAY ↗</span></div>
@@ -303,7 +318,7 @@ export default function Home() {
                   {tasks.filter(task => task.due !== "Anytime").sort((a, b) => a.due.localeCompare(b.due)).map((task, index) => <div className="schedule-item" key={task.id}><span className="schedule-time">{task.due}</span><span className={task.done ? "timeline-dot mint-dot" : "timeline-dot active-dot"}></span><div><b>{task.title}</b><small>{task.category} · {task.priority} priority</small></div><span className={task.done ? "schedule-status complete-status" : "schedule-status"}>{task.done ? "Done" : "Planned"}</span></div>)}
                   {tasks.filter(task => task.due !== "Anytime").length === 0 && <div className="empty-state">Your schedule is empty. Add a task and assign it a time.</div>}
                 </div>
-                <button className="schedule-link" onClick={() => setActiveNav("Schedule")}>Open schedule <span>↗</span></button>
+                <button className="schedule-link" onClick={() => setActiveNav("Focus Mode")}>Open schedule <span>↗</span></button>
               </article>
               <article className="assistant-card">
                 <div className="assistant-head"><span className="sparkle">✦</span><span>PLANNING NOTE</span><span className="beta">BETA</span></div>
@@ -321,24 +336,47 @@ export default function Home() {
 
           </>}
 
-          {activeNav === "My plans" && <section className="panel section-workspace">
+          {activeNav === "Tasks" && <section className="panel section-workspace">
             <div className="panel-heading"><div><p className="eyebrow">PLAN MANAGEMENT</p><h2>All your plans</h2></div><button className="primary-button" onClick={() => setShowAdd(true)}>＋ Add a task</button></div>
             <p className="section-intro">Manage every commitment in one place. Filter, complete, and remove tasks as your plan changes.</p>
             <div className="task-toolbar"><div className="filter-tabs">{["All","Open","Done"].map(item=><button key={item} className={filter===item?"filter-tab selected":"filter-tab"} onClick={()=>setFilter(item)}>{item}</button>)}</div><span className="task-count">{visibleTasks.length} TASKS</span></div>
             <div className="task-list plan-list">{visibleTasks.map(task=><div className={task.done?"task-row is-done":"task-row"} key={task.id}><button className={task.done?"task-check checked":"task-check"} onClick={()=>toggleTask(task.id)} aria-label="Toggle task">{task.done?"✓":""}</button><div className="task-main"><strong>{task.title}</strong><div className="task-meta"><span className="category-tag">{task.category}</span><span className={`priority-dot ${task.priority.toLowerCase()}`}>{task.priority} priority</span></div></div><span className="task-due">{task.due}</span><button className="remove-task" onClick={()=>removeTask(task.id)} aria-label="Delete task">×</button></div>)}{visibleTasks.length===0&&<div className="empty-state">No tasks match this filter.</div>}</div>
           </section>}
 
-          {activeNav === "Schedule" && <section className="panel section-workspace">
+          {activeNav === "Planner" && <section className="panel section-workspace">
             <div className="panel-heading"><div><p className="eyebrow">TIME MANAGEMENT</p><h2>Schedule planner</h2></div><span className="week-label">{dateLabel()}</span></div>
             <p className="section-intro">Assign a time to each task. Changes are saved with your plan on this device.</p>
             <div className="schedule-editor">{tasks.map(task=><div className="schedule-editor-row" key={task.id}><span className={task.done?"schedule-editor-dot done":"schedule-editor-dot"}></span><div className="task-main"><strong>{task.title}</strong><small>{task.category} · {task.priority} priority</small></div><label className="time-edit-label">TIME<input aria-label={`Time for ${task.title}`} type="time" value={/^([01]\\d|2[0-3]):[0-5]\\d$/.test(task.due)?task.due:""} onChange={e=>setTasks(current=>current.map(t=>t.id===task.id?{...t,due:e.target.value||"Anytime"}:t))}/></label></div>)}{tasks.length===0&&<div className="empty-state">Add tasks to start building your schedule.</div>}</div>
             <div className="schedule-summary"><b>{tasks.filter(t=>!t.done).length} open tasks</b><span>{tasks.filter(t=>t.due!=="Anytime").length} with a scheduled time</span></div>
           </section>}
 
-          {activeNav === "Insights" && <section className="section-workspace insights-workspace">
+          {activeNav === "Analytics" && <section className="section-workspace insights-workspace">
             <div className="panel-heading"><div><p className="eyebrow">YOUR PLANNING DATA</p><h2>Plan insights</h2></div><span className="week-label">LIVE FROM YOUR TASKS</span></div>
             <div className="insight-metrics"><article className="summary-card"><span className="card-label">COMPLETION RATE</span><div className="metric-number">{progress}%</div><p className="metric-caption">{completed} of {tasks.length} tasks completed</p></article><article className="summary-card"><span className="card-label">OPEN TASKS</span><div className="metric-number">{tasks.filter(t=>!t.done).length}</div><p className="metric-caption">Still in your plan</p></article><article className="summary-card"><span className="card-label">HIGH PRIORITY</span><div className="metric-number">{tasks.filter(t=>!t.done&&t.priority==="High").length}</div><p className="metric-caption">Need attention first</p></article><article className="summary-card"><span className="card-label">CATEGORIES</span><div className="metric-number">{new Set(tasks.map(t=>t.category)).size}</div><p className="metric-caption">Areas represented</p></article></div>
             <div className="panel insight-breakdown"><h2>Workload by category</h2>{Array.from(new Set(tasks.map(t=>t.category))).map(category=>{const count=tasks.filter(t=>t.category===category).length;return <div className="breakdown-row" key={category}><div><b>{category}</b><span>{count} {count===1?"task":"tasks"}</span></div><div className="breakdown-track"><span style={{width:`${tasks.length?count/tasks.length*100:0}%`}}/></div></div>})}{tasks.length===0&&<div className="empty-state">Add tasks to generate planning insights.</div>}</div>
+          </section>}
+
+          {activeNav === "Focus Mode" && <section className="section-workspace focus-workspace">
+            <div className="panel-heading"><div><p className="eyebrow">PROTECT YOUR ATTENTION</p><h2>Focus Mode</h2></div><span className="week-label">POMODORO SESSION</span></div>
+            <p className="section-intro">A single task. A defined interval. A deliberate break.</p>
+            <div className="focus-clock"><div className="focus-orbit"><div><strong>{String(Math.floor(focusSeconds / 60)).padStart(2,"0")}:{String(focusSeconds % 60).padStart(2,"0")}</strong><span>{focusSeconds === 0 ? "SESSION COMPLETE" : focusRunning ? "STAY IN THE MOMENT" : "READY WHEN YOU ARE"}</span></div></div></div>
+            <div className="focus-controls"><button className="primary-button" onClick={() => { if (focusSeconds === 0) setFocusSeconds(1500); setFocusRunning(value => !value); }}>{focusRunning ? "Pause session" : focusSeconds === 0 ? "Start again" : "Start focus"}</button><button className="cancel-button" onClick={() => { setFocusRunning(false); setFocusSeconds(1500); }}>Reset 25 min</button></div>
+            <div className="focus-task-picker"><label>SESSION TASK</label><select defaultValue=""><option value="">Choose a task (optional)</option>{tasks.filter(task => !task.done).map(task=><option key={task.id} value={task.id}>{task.title}</option>)}</select></div>
+          </section>}
+          {activeNav === "Library" && <section className="section-workspace library-workspace">
+            <div className="panel-heading"><div><p className="eyebrow">YOUR PRIVATE SPACE</p><h2>Library</h2></div><span className="week-label">{notes.length} NOTES</span></div>
+            <p className="section-intro">Capture ideas and keep useful thoughts close to your plans. Notes are saved on this device.</p>
+            <form className="library-compose" onSubmit={e=>{e.preventDefault();if(!newNote.trim())return;saveNotes([newNote.trim(),...notes]);setNewNote("");}}>
+              <textarea value={newNote} onChange={e=>setNewNote(e.target.value)} placeholder="Capture an idea, reminder, or useful thought…" rows={3} maxLength={1200}/>
+              <button className="primary-button" type="submit" disabled={!newNote.trim()}>Save note</button>
+            </form>
+            <div className="library-notes">{notes.map((note,index)=><article className="library-note" key={index}><p>{note}</p><button className="remove-task" aria-label="Delete note" onClick={()=>saveNotes(notes.filter((_,i)=>i!==index))}>×</button></article>)}{notes.length===0&&<div className="empty-state">Your library is empty. Save your first note above.</div>}</div>
+          </section>}
+          {activeNav === "Settings" && <section className="section-workspace settings-workspace">
+            <div className="panel-heading"><div><p className="eyebrow">MAKE KIVORA YOURS</p><h2>Settings</h2></div></div>
+            <div className="settings-row"><div><strong>Appearance</strong><p>Choose the visual mode for this device.</p></div><button className="setting-toggle" aria-pressed={lightMode} onClick={()=>{const next=!lightMode;setLightMode(next);localStorage.setItem("kivora-light-mode",String(next));}}>{lightMode?"Light mode":"Midnight mode"}</button></div>
+            <div className="settings-row"><div><strong>Workspace account</strong><p>{accountEmail || "Guest workspace"} · {accountEmail ? "Authenticated with Supabase" : "Local guest session"}</p></div><button className="setting-toggle" onClick={()=>setProfileOpen(true)}>Account options</button></div>
+            <div className="settings-row"><div><strong>Personal data</strong><p>{tasks.length} tasks and {notes.length} notes stored on this device.</p></div><span className="local-label">LOCAL STORAGE</span></div>
           </section>}
           <footer className="footer-note">KIVORA <span>·</span> MAKE SPACE FOR WHAT MATTERS</footer>
         </div>
