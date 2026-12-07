@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   const type = request.nextUrl.searchParams.get("type");
 
   // This callback is intended for Supabase email-confirmation links.
-  if (!tokenHash || type !== "signup") return failureRedirect(request);
+  if (!tokenHash || type !== "email") return failureRedirect(request);
 
   try {
     const upstream = await fetch(supabaseUrl.replace(/\/$/, "") + "/auth/v1/verify", {
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
         apikey: anonKey,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ token_hash: tokenHash, type: "signup" }),
+      body: JSON.stringify({ token_hash: tokenHash, type: "email" }),
       cache: "no-store"
     });
 
