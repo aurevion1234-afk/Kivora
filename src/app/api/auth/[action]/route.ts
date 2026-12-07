@@ -41,7 +41,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     if (action === "signup" || action === "signin") {
       if (!email || !email.includes("@")) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
       if (password.length < 8 || password.length > 72) return NextResponse.json({ error: "Password must be between 8 and 72 characters." }, { status: 400 });
-      const path = action === "signup" ? "signup" : "token?grant_type=password";
+      const siteOrigin = new URL(request.url).origin;
+      const callback = new URL("/auth/confirm", siteOrigin).toString();
+      const path = action === "signup"
+        ? "signup?redirect_to=" + encodeURIComponent(callback)
+        : "token?grant_type=password";
       const payload = action === "signup" ? { email, password, data: { full_name: typeof body.name === "string" ? body.name.trim().slice(0, 80) : "" } } : { email, password };
       const upstream = await authRequest(path, payload);
       const data = await upstream.json();
@@ -52,7 +56,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     }
     if (action === "recover") {
       if (!email || !email.includes("@")) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
-      const upstream = await authRequest("recover", { email });
+      const callback = new URL("/auth/confirm", new URL(request.url).origin).toString();
+      const upstream = await authRequest("recover?redirect_to=" + encodeURIComponent(callback), { email });
       if (!upstream.ok) return NextResponse.json({ error: "Unable to send a recovery email." }, { status: upstream.status });
       return NextResponse.json({ ok: true, message: "If an account exists, a recovery email has been sent." });
     }
