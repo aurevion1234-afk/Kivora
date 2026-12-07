@@ -37,6 +37,14 @@ function AuthScreen({ onGuest, onAuthenticated }: { onGuest: () => void; onAuthe
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("authError") === "verification") {
+      setMessage("Email verification could not be completed. Request a fresh confirmation email and try again.");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
   async function submitAuth(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
