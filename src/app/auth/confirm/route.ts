@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   if (!tokenHash || type !== "signup") return failureRedirect(request);
 
   try {
-    const upstream = await fetch(supabaseUrl.replace(/\\/$/, "") + "/auth/v1/verify", {
+    const upstream = await fetch(supabaseUrl.replace(/\/$/, "") + "/auth/v1/verify", {
       method: "POST",
       headers: {
         apikey: anonKey,
