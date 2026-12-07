@@ -324,14 +324,14 @@ export default function Home() {
                 <div className="assistant-head"><span className="sparkle">✦</span><span>PLANNING NOTE</span><span className="beta">BETA</span></div>
                 <h3>Make the next step obvious.</h3>
                 <p>Choose one high-priority task and give it a defined time block. Keep the rest of the plan flexible.</p>
-                <button onClick={() => setActiveNav("My plans")}>Review my priorities <span>→</span></button>
+                <button onClick={() => setActiveNav("Tasks")}>Review my priorities <span>→</span></button>
               </article>
             </aside>
           </section>
 
           <section className="bottom-grid">
             <article className="panel week-panel"><div className="panel-heading compact"><div><p className="eyebrow">LOOK AHEAD</p><h2>This week</h2></div><span className="week-label">CURRENT WEEK</span></div><div className="week-days">{Array.from({length: 7}, (_, i) => { const date = new Date(); const mondayOffset = (date.getDay() + 6) % 7; date.setDate(date.getDate() - mondayOffset + i); const isToday = date.toDateString() === new Date().toDateString(); return <div className={isToday ? "day-cell today" : "day-cell"} key={date.toISOString()}><span>{date.toLocaleDateString("en", { weekday: "short" }).slice(0, 1)}</span><b>{date.getDate().toString().padStart(2, "0")}</b><i className={isToday ? "day-mark current-mark" : "day-mark"}></i></div>; })}</div></article>
-            <article className="panel focus-panel"><div><p className="eyebrow">FOCUS WINDOW</p><h2>25:00</h2><p>One task. One focused session.</p></div><button className="focus-button" onClick={() => setActiveNav("Schedule")}>Set up focus <span>→</span></button></article>
+            <article className="panel focus-panel"><div><p className="eyebrow">FOCUS WINDOW</p><h2>25:00</h2><p>One task. One focused session.</p></div><button className="focus-button" onClick={() => setActiveNav("Focus Mode")}>Set up focus <span>→</span></button></article>
           </section>
 
           </>}
