@@ -119,3 +119,37 @@ html,body{background:var(--bg);color:var(--text);letter-spacing:.005em}
 @media(max-width:850px){.auth-shell{padding:24px 22px 18px}.auth-layout{grid-template-columns:minmax(0,1fr) 390px;gap:28px}.auth-card{padding:24px}.cosmic-mascot{transform:scale(.86);margin-top:-4px;margin-bottom:-4px}.auth-story h1{font-size:43px}}
 @media(max-width:680px){.auth-shell{padding:18px 17px 15px}.auth-layout{min-height:auto;grid-template-columns:1fr;gap:12px;max-width:430px;padding:12px 0 26px}.auth-story{text-align:center;padding:0}.auth-brand{margin-bottom:0!important}.cosmic-mascot{width:150px;height:128px;margin:0 auto -2px;transform:scale(.68);transform-origin:center}.auth-kicker{font-size:8px;margin:2px 0 8px}.auth-story h1{font-size:35px;letter-spacing:-1.6px}.auth-description{font-size:11px;line-height:1.6;margin:9px auto 11px;max-width:340px}.auth-proof{justify-content:center;font-size:9px}.auth-card{padding:21px;border-radius:15px}.auth-card h2{font-size:22px;margin-top:12px}.auth-card-sub{margin-bottom:15px}.auth-form{gap:10px}.auth-footer{font-size:6px;letter-spacing:.7px}.orbit-one{left:-280px}.orbit-two{right:-250px}}
 @media(prefers-reduced-motion:reduce){.cosmic-mascot,.auth-planet,.mascot-spark{animation:none!important}}
+
+
+/* Authentication typography refinement: larger, clearer, cosmic editorial feel */
+.auth-shell,.auth-card,.auth-card input,.auth-card button{font-family:Manrope,"Avenir Next",ui-sans-serif,system-ui,sans-serif}
+.auth-card{font-size:14px}
+.auth-card-top{font-size:10px;letter-spacing:2px}
+.auth-card h2{font-size:30px;line-height:1.18;letter-spacing:-1.1px;font-weight:800}
+.auth-card-sub{font-size:14px;line-height:1.55;color:#b4bfd3;margin-bottom:23px}
+.auth-switch{padding:5px;margin-bottom:23px}
+.auth-switch button{font-size:12px;padding:11px 7px;font-weight:700}
+.auth-form{gap:16px}
+.auth-form label{font-size:12px;letter-spacing:.15px;color:#d0d8e8;font-weight:700}
+.auth-form input{font-size:14px;line-height:1.4;padding:14px 15px;margin-top:8px;color:#f5f4ff;background:#0a1324;border-color:#465574;border-radius:9px}
+.auth-form input::placeholder{font-size:13px;color:#8997b0}
+.password-wrap button{font-size:11px;top:18px;right:11px}
+.auth-forgot{font-size:11px}
+.auth-submit{font-size:14px;padding:15px 16px;letter-spacing:.1px;border-radius:9px}
+.auth-divider{font-size:10px;margin:21px 0 15px}
+.guest-button{font-size:12px;padding:13px}
+.auth-terms{font-size:10px;line-height:1.65;color:#9aa8bf}
+.auth-message{font-size:11px;line-height:1.6}
+@media(max-width:680px){
+ .auth-card{padding:23px}
+ .auth-card h2{font-size:26px}
+ .auth-card-sub{font-size:13px;margin-bottom:18px}
+ .auth-card-top{font-size:9px}
+ .auth-switch button{font-size:11px;padding:10px 5px}
+ .auth-form label{font-size:11px}
+ .auth-form input{font-size:13px;padding:13px}
+ .auth-form input::placeholder{font-size:12px}
+ .auth-submit{font-size:13px;padding:14px}
+ .guest-button{font-size:11px}
+ .auth-terms{font-size:9px}
+}
