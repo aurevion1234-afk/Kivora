@@ -1,3 +1,4 @@
+@import "./signature.css";
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 
 :root{--bg:#0b0f1b;--sidebar:#0d1221;--panel:#121a2b;--panel2:#151e31;--line:#222d43;--text:#f2f3fa;--muted:#8d98b1;--muted2:#68748e;--violet:#9b8cff;--mint:#6bd7b2;--amber:#e7b66d}
