@@ -106,6 +106,7 @@ export default function Home() {
             <button className="primary-button" onClick={() => setShowAdd(true)}><span>＋</span> Add a task</button>
           </section>
 
+          {activeNav === "Overview" && <>
           <section className="summary-grid">
             <article className="summary-card progress-card">
               <div className="card-topline"><span className="card-label">PLAN COMPLETION</span><span className="trend">TODAY ↗</span></div>
@@ -173,6 +174,28 @@ export default function Home() {
             <article className="panel week-panel"><div className="panel-heading compact"><div><p className="eyebrow">LOOK AHEAD</p><h2>This week</h2></div><span className="week-label">WEEKLY OVERVIEW</span></div><div className="week-days">{[["M","08"],["T","09"],["W","10"],["T","11"],["F","12"],["S","13"],["S","14"]].map(([day,num],i)=><div className={i===1?"day-cell today":"day-cell"} key={day+num}><span>{day}</span><b>{num}</b><i className={i===1?"day-mark current-mark":i===3||i===5?"day-mark":""}></i></div>)}</div></article>
             <article className="panel focus-panel"><div><p className="eyebrow">FOCUS WINDOW</p><h2>25:00</h2><p>One task. One focused session.</p></div><button className="focus-button" onClick={() => setActiveNav("Schedule")}>Set up focus <span>→</span></button></article>
           </section>
+
+          </>}
+
+          {activeNav === "My plans" && <section className="panel section-workspace">
+            <div className="panel-heading"><div><p className="eyebrow">PLAN MANAGEMENT</p><h2>All your plans</h2></div><button className="primary-button" onClick={() => setShowAdd(true)}>＋ Add a task</button></div>
+            <p className="section-intro">Manage every commitment in one place. Filter, complete, and remove tasks as your plan changes.</p>
+            <div className="task-toolbar"><div className="filter-tabs">{["All","Open","Done"].map(item=><button key={item} className={filter===item?"filter-tab selected":"filter-tab"} onClick={()=>setFilter(item)}>{item}</button>)}</div><span className="task-count">{visibleTasks.length} TASKS</span></div>
+            <div className="task-list plan-list">{visibleTasks.map(task=><div className={task.done?"task-row is-done":"task-row"} key={task.id}><button className={task.done?"task-check checked":"task-check"} onClick={()=>toggleTask(task.id)} aria-label="Toggle task">{task.done?"✓":""}</button><div className="task-main"><strong>{task.title}</strong><div className="task-meta"><span className="category-tag">{task.category}</span><span className={`priority-dot ${task.priority.toLowerCase()}`}>{task.priority} priority</span></div></div><span className="task-due">{task.due}</span><button className="remove-task" onClick={()=>removeTask(task.id)} aria-label="Delete task">×</button></div>)}{visibleTasks.length===0&&<div className="empty-state">No tasks match this filter.</div>}</div>
+          </section>}
+
+          {activeNav === "Schedule" && <section className="panel section-workspace">
+            <div className="panel-heading"><div><p className="eyebrow">TIME MANAGEMENT</p><h2>Schedule planner</h2></div><span className="week-label">{dateLabel()}</span></div>
+            <p className="section-intro">Assign a time to each task. Changes are saved with your plan on this device.</p>
+            <div className="schedule-editor">{tasks.map(task=><div className="schedule-editor-row" key={task.id}><span className={task.done?"schedule-editor-dot done":"schedule-editor-dot"}></span><div className="task-main"><strong>{task.title}</strong><small>{task.category} · {task.priority} priority</small></div><label className="time-edit-label">TIME<input aria-label={`Time for ${task.title}`} type="time" value={/^([01]\\d|2[0-3]):[0-5]\\d$/.test(task.due)?task.due:""} onChange={e=>setTasks(current=>current.map(t=>t.id===task.id?{...t,due:e.target.value||"Anytime"}:t))}/></label></div>)}{tasks.length===0&&<div className="empty-state">Add tasks to start building your schedule.</div>}</div>
+            <div className="schedule-summary"><b>{tasks.filter(t=>!t.done).length} open tasks</b><span>{tasks.filter(t=>t.due!=="Anytime").length} with a scheduled time</span></div>
+          </section>}
+
+          {activeNav === "Insights" && <section className="section-workspace insights-workspace">
+            <div className="panel-heading"><div><p className="eyebrow">YOUR PLANNING DATA</p><h2>Plan insights</h2></div><span className="week-label">LIVE FROM YOUR TASKS</span></div>
+            <div className="insight-metrics"><article className="summary-card"><span className="card-label">COMPLETION RATE</span><div className="metric-number">{progress}%</div><p className="metric-caption">{completed} of {tasks.length} tasks completed</p></article><article className="summary-card"><span className="card-label">OPEN TASKS</span><div className="metric-number">{tasks.filter(t=>!t.done).length}</div><p className="metric-caption">Still in your plan</p></article><article className="summary-card"><span className="card-label">HIGH PRIORITY</span><div className="metric-number">{tasks.filter(t=>!t.done&&t.priority==="High").length}</div><p className="metric-caption">Need attention first</p></article><article className="summary-card"><span className="card-label">CATEGORIES</span><div className="metric-number">{new Set(tasks.map(t=>t.category)).size}</div><p className="metric-caption">Areas represented</p></article></div>
+            <div className="panel insight-breakdown"><h2>Workload by category</h2>{Array.from(new Set(tasks.map(t=>t.category))).map(category=>{const count=tasks.filter(t=>t.category===category).length;return <div className="breakdown-row" key={category}><div><b>{category}</b><span>{count} {count===1?"task":"tasks"}</span></div><div className="breakdown-track"><span style={{width:`${tasks.length?count/tasks.length*100:0}%`}}/></div></div>})}{tasks.length===0&&<div className="empty-state">Add tasks to generate planning insights.</div>}</div>
+          </section>}
           <footer className="footer-note">KIVORA <span>·</span> MAKE SPACE FOR WHAT MATTERS</footer>
         </div>
       </section>
