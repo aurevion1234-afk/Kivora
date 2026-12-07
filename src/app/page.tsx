@@ -263,7 +263,7 @@ export default function Home() {
 
         <div className="content">
           <section className="welcome-row">
-            <div className="hero-copy"><p className="eyebrow">YOUR PLANNING SPACE</p><h1>Plan with intent<span>.</span></h1><p className="subheading">Another step closer to what matters.</p></div><div className="hero-mascot" aria-hidden="true"><div className="hero-planet"></div><div className="hero-orbit"></div><div className="hero-robot"><i></i><i></i><b></b></div><span className="hero-star">✦</span></div>
+            <div className="hero-copy"><p className="eyebrow">YOUR PLANNING SPACE</p><h1>Good {new Date().getHours()<12 ? "morning" : new Date().getHours()<18 ? "afternoon" : "evening"}{profileName ? ", " + profileName : accountEmail ? ", " + accountEmail.split("@")[0] : ""}<span>.</span></h1><p className="subheading">Another step closer to what matters.</p></div><div className="hero-mascot" aria-hidden="true"><div className="hero-planet"></div><div className="hero-orbit"></div><div className="hero-robot"><i></i><i></i><b></b></div><span className="hero-star">✦</span></div>
             <button className="primary-button" onClick={() => setShowAdd(true)}><span>＋</span> Add a task</button>
           </section>
 
