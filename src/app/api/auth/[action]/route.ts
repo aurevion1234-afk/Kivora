@@ -58,7 +58,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     }
     if (action === "signout") {
       const token = request.cookies.get(accessCookie)?.value;
-      if (token) await authRequest("logout", undefined, token).catch(() => null);
+      if (token) await authRequest("logout", {}, token).catch(() => null);
       const response = NextResponse.json({ ok: true });
       clearTokens(response);
       return response;
