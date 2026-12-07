@@ -11,12 +11,9 @@ type Task = {
   done: boolean;
 };
 
-const initialTasks: Task[] = [
-  { id: "t1", title: "Review electricity and circuits", category: "Study", priority: "High", due: "09:00", done: false },
-  { id: "t2", title: "Finish Kivora dashboard layout", category: "Project", priority: "High", due: "11:30", done: false },
-  { id: "t3", title: "Revise chemistry equations", category: "Study", priority: "Medium", due: "14:00", done: true },
-  { id: "t4", title: "Organise tomorrow's priorities", category: "Personal", priority: "Low", due: "18:00", done: false }
-];
+const initialTasks: Task[] = [];
+
+const demoTaskIds = new Set(["t1", "t2", "t3", "t4"]);
 
 const navItems = [
   ["⌂", "Overview"], ["▤", "My plans"], ["◷", "Schedule"], ["▥", "Insights"]
@@ -150,7 +147,12 @@ export default function Home() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem("kivora-tasks-v1");
-      if (saved) setTasks(JSON.parse(saved) as Task[]);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Task[];
+        // Clear only the original bundled demo tasks; preserve anything the user created.
+        const isOnlyDemoContent = parsed.length > 0 && parsed.every(task => demoTaskIds.has(task.id));
+        setTasks(isOnlyDemoContent ? [] : parsed);
+      }
     } catch { /* Keep the starter plan if stored data is invalid. */ }
     setLoaded(true);
   }, []);
@@ -236,7 +238,7 @@ export default function Home() {
             <article className="summary-card">
               <div className="card-topline"><span className="card-label">PLANNED CATEGORIES</span><span className="metric-icon mint">▦</span></div>
               <div className="metric-number">{new Set(tasks.map(t => t.category)).size.toString().padStart(2, "0")}</div>
-              <p className="metric-caption">Areas in your workspace</p><div className="category-pills"><span>Study</span><span>Project</span><span>Personal</span></div>
+              <p className="metric-caption">Areas in your workspace</p><div className="category-pills">{Array.from(new Set(tasks.map(task => task.category))).slice(0, 3).map(category => <span key={category}>{category}</span>)}</div>
             </article>
             <article className="summary-card">
               <div className="card-topline"><span className="card-label">NEXT UP</span><span className="metric-icon amber">◷</span></div>
@@ -267,10 +269,8 @@ export default function Home() {
               <article className="panel schedule-panel">
                 <div className="panel-heading compact"><div><p className="eyebrow">TIME BLOCKS</p><h2>Daily schedule</h2></div><button className="more-button" aria-label="More schedule options">···</button></div>
                 <div className="schedule-list">
-                  <div className="schedule-item"><span className="schedule-time">09:00</span><span className="timeline-dot active-dot"></span><div><b>Deep work</b><small>Study · 60 minutes</small></div><span className="schedule-status">Planned</span></div>
-                  <div className="schedule-item"><span className="schedule-time">11:30</span><span className="timeline-dot violet-dot"></span><div><b>Project session</b><small>Kivora · 45 minutes</small></div><span className="schedule-status">Planned</span></div>
-                  <div className="schedule-item"><span className="schedule-time">14:00</span><span className="timeline-dot mint-dot"></span><div><b>Revision block</b><small>Study · 30 minutes</small></div><span className="schedule-status complete-status">Done</span></div>
-                  <div className="schedule-item"><span className="schedule-time">18:00</span><span className="timeline-dot amber-dot"></span><div><b>Daily reset</b><small>Personal · 15 minutes</small></div><span className="schedule-status">Planned</span></div>
+                  {tasks.filter(task => task.due !== "Anytime").sort((a, b) => a.due.localeCompare(b.due)).map((task, index) => <div className="schedule-item" key={task.id}><span className="schedule-time">{task.due}</span><span className={task.done ? "timeline-dot mint-dot" : "timeline-dot active-dot"}></span><div><b>{task.title}</b><small>{task.category} · {task.priority} priority</small></div><span className={task.done ? "schedule-status complete-status" : "schedule-status"}>{task.done ? "Done" : "Planned"}</span></div>)}
+                  {tasks.filter(task => task.due !== "Anytime").length === 0 && <div className="empty-state">Your schedule is empty. Add a task and assign it a time.</div>}
                 </div>
                 <button className="schedule-link" onClick={() => setActiveNav("Schedule")}>Open schedule <span>↗</span></button>
               </article>
@@ -284,7 +284,7 @@ export default function Home() {
           </section>
 
           <section className="bottom-grid">
-            <article className="panel week-panel"><div className="panel-heading compact"><div><p className="eyebrow">LOOK AHEAD</p><h2>This week</h2></div><span className="week-label">WEEKLY OVERVIEW</span></div><div className="week-days">{[["M","08"],["T","09"],["W","10"],["T","11"],["F","12"],["S","13"],["S","14"]].map(([day,num],i)=><div className={i===1?"day-cell today":"day-cell"} key={day+num}><span>{day}</span><b>{num}</b><i className={i===1?"day-mark current-mark":i===3||i===5?"day-mark":""}></i></div>)}</div></article>
+            <article className="panel week-panel"><div className="panel-heading compact"><div><p className="eyebrow">LOOK AHEAD</p><h2>This week</h2></div><span className="week-label">CURRENT WEEK</span></div><div className="week-days">{Array.from({length: 7}, (_, i) => { const date = new Date(); const mondayOffset = (date.getDay() + 6) % 7; date.setDate(date.getDate() - mondayOffset + i); const isToday = date.toDateString() === new Date().toDateString(); return <div className={isToday ? "day-cell today" : "day-cell"} key={date.toISOString()}><span>{date.toLocaleDateString("en", { weekday: "short" }).slice(0, 1)}</span><b>{date.getDate().toString().padStart(2, "0")}</b><i className={isToday ? "day-mark current-mark" : "day-mark"}></i></div>; })}</div></article>
             <article className="panel focus-panel"><div><p className="eyebrow">FOCUS WINDOW</p><h2>25:00</h2><p>One task. One focused session.</p></div><button className="focus-button" onClick={() => setActiveNav("Schedule")}>Set up focus <span>→</span></button></article>
           </section>
 
