@@ -26,6 +26,72 @@ function dateLabel() {
   return new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date());
 }
 
+
+function AuthScreen({ onGuest }: { onGuest: () => void }) {
+  const [mode, setMode] = useState<"signin" | "signup">("signup");
+  const [showPassword, setShowPassword] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [message, setMessage] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+
+  function submitAuth(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setMessage("The interface is ready. Connect an authentication provider to enable secure accounts.");
+  }
+
+  return (
+    <main className="auth-shell">
+      <div className="auth-stars" aria-hidden="true" />
+      <div className="auth-orbit orbit-one" aria-hidden="true"><span /></div>
+      <div className="auth-orbit orbit-two" aria-hidden="true"><span /></div>
+      <div className="auth-planet planet-lilac" aria-hidden="true" />
+      <div className="auth-planet planet-coral" aria-hidden="true" />
+      <div className="auth-planet planet-blue" aria-hidden="true" />
+      <div className="auth-layout">
+        <section className="auth-story">
+          <a className="auth-brand" href="#" aria-label="Kivora"><span className="brand-mark">k</span>kivora</a>
+          <div className={focused ? "cosmic-mascot looking-away" : "cosmic-mascot"} aria-label="A friendly planet mascot">
+            <div className="mascot-ring" />
+            <div className="mascot-body">
+              <span className="mascot-blush blush-left" /><span className="mascot-blush blush-right" />
+              <div className="mascot-eyes"><i><b /></i><i><b /></i></div>
+              <span className="mascot-smile" /><span className="mascot-shine" />
+            </div>
+            <span className="mascot-spark spark-a">✦</span><span className="mascot-spark spark-b">✧</span>
+          </div>
+          <p className="auth-kicker">YOUR SPACE TO MAKE PROGRESS</p>
+          <h1>Big plans.<br /><em>Clear orbit.</em></h1>
+          <p className="auth-description">Bring your ideas into focus, give them a place in your day, and move forward one deliberate step at a time.</p>
+          <div className="auth-proof"><span className="proof-dot" /> A calmer way to plan your next move</div>
+        </section>
+        <section className="auth-card">
+          <div className="auth-card-top"><span className="auth-mini-mark">✦</span><span>WELCOME TO KIVORA</span></div>
+          <h2>{mode === "signup" ? "Create your space" : "Good to see you again"}</h2>
+          <p className="auth-card-sub">{mode === "signup" ? "Start shaping a plan that feels like yours." : "Sign in to return to your plans."}</p>
+          <div className="auth-switch" role="tablist" aria-label="Authentication mode">
+            <button type="button" role="tab" aria-selected={mode === "signin"} className={mode === "signin" ? "chosen" : ""} onClick={() => { setMode("signin"); setMessage(""); }}>Sign in</button>
+            <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "chosen" : ""} onClick={() => { setMode("signup"); setMessage(""); }}>Create account</button>
+          </div>
+          <form className="auth-form" onSubmit={submitAuth}>
+            {mode === "signup" && <label>Your name<input value={name} onChange={e => setName(e.target.value)} placeholder="How should we call you?" autoComplete="name" required /></label>}
+            <label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required /></label>
+            <label>Password<div className="password-wrap"><input type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="At least 8 characters" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} required /><button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? "Hide" : "Show"}</button></div></label>
+            {mode === "signin" && <button className="auth-forgot" type="button" onClick={() => setMessage("Password recovery will be available once an authentication provider is connected.")}>Forgot password?</button>}
+            <button className="auth-submit" type="submit">{mode === "signup" ? "Create my account" : "Sign in"} <span>↗</span></button>
+          </form>
+          {message && <p className="auth-message" role="status">{message}</p>}
+          <div className="auth-divider"><span /> OR <span /></div>
+          <button className="guest-button" type="button" onClick={onGuest}>Explore the workspace as a guest <span>→</span></button>
+          <p className="auth-terms">By continuing, you agree to use Kivora thoughtfully. Account security is not enabled in this prototype yet.</p>
+        </section>
+      </div>
+      <div className="auth-footer"><span>© KIVORA</span><span>MAKE SPACE FOR WHAT MATTERS</span><span>BUILT FOR YOUR NEXT CHAPTER</span></div>
+    </main>
+  );
+}
+
 export default function Home() {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [activeNav, setActiveNav] = useState("Overview");
@@ -35,6 +101,7 @@ export default function Home() {
   const [newCategory, setNewCategory] = useState("Study");
   const [newPriority, setNewPriority] = useState<Task["priority"]>("Medium");
   const [loaded, setLoaded] = useState(false);
+  const [showAuth, setShowAuth] = useState(true);
 
   useEffect(() => {
     try {
@@ -70,6 +137,8 @@ export default function Home() {
   function removeTask(id: string) {
     setTasks(current => current.filter(t => t.id !== id));
   }
+
+  if (showAuth) return <AuthScreen onGuest={() => setShowAuth(false)} />;
 
   return (
     <main className="app-shell">
