@@ -137,10 +137,16 @@ export default function Home() {
   const [newPriority, setNewPriority] = useState<Task["priority"]>("Medium");
   const [loaded, setLoaded] = useState(false);
   const [showAuth, setShowAuth] = useState(true);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [accountEmail, setAccountEmail] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me").then(response => response.ok ? response.json() : null).then(data => {
-      if (data?.user) setShowAuth(false);
+      if (data?.user) {
+        setShowAuth(false);
+        setAccountEmail(typeof data.user.email === "string" ? data.user.email : "Signed-in account");
+      }
     }).catch(() => undefined);
   }, []);
 
@@ -184,6 +190,18 @@ export default function Home() {
     setTasks(current => current.filter(t => t.id !== id));
   }
 
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/signout", { method: "POST" });
+      setAccountEmail("");
+      setProfileOpen(false);
+      setShowAuth(true);
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   if (showAuth) return <AuthScreen onGuest={() => setShowAuth(false)} onAuthenticated={() => setShowAuth(false)} />;
 
   return (
@@ -205,7 +223,20 @@ export default function Home() {
             <p className="tip-title">Make room for focus.</p>
             <p className="tip-copy">A clear plan makes the next step easier to see.</p>
           </div>
-          <button className="profile-button"><span className="avatar">K</span><span><b>My workspace</b><small>Personal planner</small></span><span className="dots">···</span></button>
+          <div className="profile-area">
+            {profileOpen && <div className="profile-menu" role="menu">
+              <div className="profile-menu-heading">WORKSPACE ACCOUNT</div>
+              <strong>{accountEmail || "Guest workspace"}</strong>
+              <span className="profile-menu-caption">{accountEmail ? "Signed in to Kivora" : "Using Kivora without an account"}</span>
+              <div className="profile-menu-divider" />
+              {accountEmail ? <button type="button" role="menuitem" onClick={signOut} disabled={signingOut}>{signingOut ? "Signing out…" : "Sign out"} <span>↗</span></button> : <button type="button" role="menuitem" onClick={() => { setProfileOpen(false); setShowAuth(true); }}>Sign in or create account <span>↗</span></button>}
+            </div>}
+            <button className="profile-button" type="button" aria-expanded={profileOpen} aria-haspopup="menu" onClick={() => setProfileOpen(value => !value)}>
+              <span className="avatar">{accountEmail ? accountEmail.slice(0, 1).toUpperCase() : "G"}</span>
+              <span><b>{accountEmail ? "My workspace" : "Guest workspace"}</b><small>{accountEmail ? accountEmail : "Personal planner · Guest"}</small></span>
+              <span className="dots">{profileOpen ? "×" : "···"}</span>
+            </button>
+          </div>
         </div>
       </aside>
 
