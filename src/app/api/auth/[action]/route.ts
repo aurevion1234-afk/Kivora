@@ -56,8 +56,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     }
     if (action === "recover") {
       if (!email || !email.includes("@")) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
-      const callback = new URL("/auth/confirm", new URL(request.url).origin).toString();
-      const upstream = await authRequest("recover?redirect_to=" + encodeURIComponent(callback), { email });
+      const upstream = await authRequest("recover", { email });
       if (!upstream.ok) return NextResponse.json({ error: "Unable to send a recovery email." }, { status: upstream.status });
       return NextResponse.json({ ok: true, message: "If an account exists, a recovery email has been sent." });
     }
