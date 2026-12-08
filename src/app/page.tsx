@@ -200,100 +200,134 @@ export default function Home() {
   const syncInFlightRef = useRef(false);
 
   useEffect(() => {
-    let active = true;
-    async function bootstrap() {
-      let guestTasks: Task[] = [];
-      let guestNotes: Note[] = [];
-      try {
-        const savedTasks = JSON.parse(localStorage.getItem("kivora-tasks-v1") || "[]") as Task[];
-        guestTasks = Array.isArray(savedTasks) ? savedTasks.filter(task => task && typeof task.title === "string").map(task => ({ ...task, id: isUuid(task.id) ? task.id : crypto.randomUUID() })) : [];
-      } catch { guestTasks = []; }
-      try {
-        const savedNotes = JSON.parse(localStorage.getItem("kivora-notes-v1") || "[]") as unknown[];
-        guestNotes = Array.isArray(savedNotes) ? savedNotes.map(note => typeof note === "string" ? ({ id: crypto.randomUUID(), content: note }) : note && typeof note === "object" && "content" in note && typeof note.content === "string" ? ({ id: typeof (note as Note).id === "string" && isUuid((note as Note).id) ? (note as Note).id : crypto.randomUUID(), content: (note as Note).content }) : null).filter((note): note is Note => !!note && !!note.content.trim()) : [];
-      } catch { guestNotes = []; }
-      if (!active) return;
-      setTasks(guestTasks);
-      setNotes(guestNotes);
-      setLightMode(localStorage.getItem("kivora-light-mode") === "true");
-      setLoaded(true);
-
-      try {
-        const authResponse = await apiFetch("/api/auth/me", { cache: "no-store" });
-        const authData = authResponse.ok ? await authResponse.json() : null;
-        if (!active) return;
-        if (authData?.user?.id) {
-          setWorkspaceUserId(authData.user.id);
-          setAccountEmail(typeof authData.user.email === "string" ? authData.user.email : "Signed-in account");
-          setShowAuth(false);
-          setCloudStatus("Loading cloud workspace…");
-          const workspaceResponse = await apiFetch("/api/workspace", { cache: "no-store" });
-          if (!workspaceResponse.ok) throw new Error("Your cloud workspace could not be loaded. Your local data has not been overwritten.");
-          const remote = await workspaceResponse.json() as { tasks?: Task[]; notes?: Note[] };
-          const remoteTasks = Array.isArray(remote.tasks) ? remote.tasks : [];
-          const remoteNotes = Array.isArray(remote.notes) ? remote.notes : [];
-          let cachedTasks = guestTasks;
-          let cachedNotes = guestNotes;
-          try {
-            const accountTasks = JSON.parse(localStorage.getItem("kivora-tasks-user-" + authData.user.id) || "null") as Task[] | null;
-            if (Array.isArray(accountTasks)) cachedTasks = accountTasks.filter(task => task && typeof task.title === "string").map(task => ({ ...task, id: isUuid(task.id) ? task.id : crypto.randomUUID() }));
-            const accountNotes = JSON.parse(localStorage.getItem("kivora-notes-user-" + authData.user.id) || "null") as unknown[] | null;
-            if (Array.isArray(accountNotes)) cachedNotes = accountNotes.map(note => typeof note === "string" ? ({ id: crypto.randomUUID(), content: note }) : note && typeof note === "object" && "content" in note && typeof (note as Note).content === "string" ? ({ id: isUuid((note as Note).id) ? (note as Note).id : crypto.randomUUID(), content: (note as Note).content }) : null).filter((note): note is Note => !!note && !!note.content.trim());
-          } catch { /* Use the guest workspace as the migration source. */ }
-          if (remoteTasks.length || remoteNotes.length) {
-            setTasks(remoteTasks);
-            setNotes(remoteNotes);
-            setCloudStatus("Cloud workspace loaded");
-          } else {
-            setTasks(cachedTasks);
-            setNotes(cachedNotes);
-            setCloudStatus(cachedTasks.length || cachedNotes.length ? "Restoring local workspace to cloud…" : "Cloud workspace ready");
-          }
-          setCloudReady(true);
-        } else {
-          setWorkspaceUserId("");
-          setCloudReady(true);
-        }
-      } catch (error) {
-        if (!active) return;
-        setCloudStatus(error instanceof Error ? error.message : "Cloud sync unavailable");
-        setCloudReady(false);
-      }
-    }
-    bootstrap();
-    return () => { active = false; };
+    const online = () => setNetworkOnline(true);
+    const offline = () => setNetworkOnline(false);
+    setNetworkOnline(navigator.onLine);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offline); };
   }, []);
 
   useEffect(() => {
-    if (!loaded || (workspaceUserId && !cloudReady)) return;
-    const taskKey = workspaceUserId ? "kivora-tasks-user-" + workspaceUserId : "kivora-tasks-v1";
-    localStorage.setItem(taskKey, JSON.stringify(tasks));
-  }, [tasks, loaded, workspaceUserId, cloudReady]);
-
-  useEffect(() => {
-    if (!loaded || (workspaceUserId && !cloudReady)) return;
-    const noteKey = workspaceUserId ? "kivora-notes-user-" + workspaceUserId : "kivora-notes-v1";
-    localStorage.setItem(noteKey, JSON.stringify(notes));
-  }, [notes, loaded, workspaceUserId, cloudReady]);
-
-  useEffect(() => {
-    if (!workspaceUserId || !cloudReady) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setCloudStatus("Saving changes…");
-      try {
-        const [tasksResponse, notesResponse] = await Promise.all([
-          apiFetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "tasks", items: tasks }), signal: controller.signal }),
-          apiFetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "notes", items: notes }), signal: controller.signal })
-        ]);
-        if (!tasksResponse.ok || !notesResponse.ok) throw new Error("Cloud save failed. Your changes remain on this device.");
-        setCloudStatus("All changes synced");
-      } catch (error) {
-        if (!controller.signal.aborted) setCloudStatus(error instanceof Error ? error.message : "Cloud sync failed");
+    let active = true;
+    const readTasks = (key: string): Task[] => {
+      try { const value = JSON.parse(localStorage.getItem(key) || "[]") as Task[]; return Array.isArray(value) ? value.filter(x => x && typeof x.title === "string" && isUuid(x.id)) : []; } catch { return []; }
+    };
+    const readNotes = (key: string): Note[] => {
+      try { const value = JSON.parse(localStorage.getItem(key) || "[]") as Note[]; return Array.isArray(value) ? value.filter(x => x && isUuid(x.id) && typeof x.content === "string" && !!x.content.trim()) : []; } catch { return []; }
+    };
+    const signature = (t: Task[], n: Note[]) => JSON.stringify({ tasks: t, notes: n });
+    async function bootstrap() {
+      const guestTasks = readTasks("kivora-tasks-v1");
+      const guestNotes = readNotes("kivora-notes-v1");
+      let fallbackUserId = localStorage.getItem("kivora-last-user-v1") || "";
+      let fallbackTasks: Task[] = [];
+      let fallbackNotes: Note[] = [];
+      if (isUuid(fallbackUserId)) {
+        fallbackTasks = readTasks("kivora-tasks-user-" + fallbackUserId);
+        fallbackNotes = readNotes("kivora-notes-user-" + fallbackUserId);
+        setTasks(fallbackTasks); setNotes(fallbackNotes); setWorkspaceUserId(fallbackUserId);
+        setAccountEmail(localStorage.getItem("kivora-user-email-" + fallbackUserId) || "Offline account");
+        setShowAuth(false); lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
+      } else {
+        setTasks(guestTasks); setNotes(guestNotes); lastSavedSignatureRef.current = signature(guestTasks, guestNotes);
       }
-    }, 650);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [tasks, notes, workspaceUserId, cloudReady]);
+      setLightMode(localStorage.getItem("kivora-light-mode") === "true");
+      setLoaded(true);
+      try {
+        const authResponse = await apiFetch("/api/auth/me", { cache: "no-store" });
+        if (!authResponse.ok) throw new Error("Authentication service is unavailable.");
+        const authData = await authResponse.json();
+        if (!active) return;
+        if (authData?.user?.id && isUuid(authData.user.id)) {
+          fallbackUserId = authData.user.id;
+          const email = typeof authData.user.email === "string" ? authData.user.email : "Signed-in account";
+          fallbackTasks = readTasks("kivora-tasks-user-" + fallbackUserId);
+          fallbackNotes = readNotes("kivora-notes-user-" + fallbackUserId);
+          setWorkspaceUserId(fallbackUserId); setAccountEmail(email); setShowAuth(false);
+          localStorage.setItem("kivora-last-user-v1", fallbackUserId);
+          localStorage.setItem("kivora-user-email-" + fallbackUserId, email);
+          const dirtyKey = "kivora-workspace-dirty-" + fallbackUserId;
+          if (localStorage.getItem(dirtyKey) === "1") {
+            setTasks(fallbackTasks); setNotes(fallbackNotes);
+            lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
+            setCloudStatus("Pending changes will sync when connected"); setCloudReady(true); return;
+          }
+          setCloudStatus("Loading cloud workspace…");
+          const response = await apiFetch("/api/workspace", { cache: "no-store" });
+          if (!response.ok) throw new Error("Cloud workspace unavailable. Your local copy is preserved.");
+          const remote = await response.json() as { tasks?: Task[]; notes?: Note[] };
+          const remoteTasks = Array.isArray(remote.tasks) ? remote.tasks : [];
+          const remoteNotes = Array.isArray(remote.notes) ? remote.notes : [];
+          const restoreLocal = remoteTasks.length === 0 && remoteNotes.length === 0 && (fallbackTasks.length > 0 || fallbackNotes.length > 0);
+          const nextTasks = restoreLocal ? fallbackTasks : remoteTasks;
+          const nextNotes = restoreLocal ? fallbackNotes : remoteNotes;
+          if (restoreLocal) localStorage.setItem(dirtyKey, "1");
+          lastSavedSignatureRef.current = signature(nextTasks, nextNotes);
+          setTasks(nextTasks); setNotes(nextNotes);
+          setCloudStatus(restoreLocal ? "Restored local workspace · syncing…" : "Cloud workspace loaded");
+          setCloudReady(true);
+        } else {
+          localStorage.removeItem("kivora-last-user-v1");
+          setWorkspaceUserId(""); setAccountEmail(""); setTasks(guestTasks); setNotes(guestNotes);
+          lastSavedSignatureRef.current = signature(guestTasks, guestNotes); setCloudReady(true);
+        }
+      } catch (error) {
+        if (!active) return;
+        if (isUuid(fallbackUserId)) {
+          setWorkspaceUserId(fallbackUserId); setTasks(fallbackTasks); setNotes(fallbackNotes);
+          setAccountEmail(localStorage.getItem("kivora-user-email-" + fallbackUserId) || "Offline account");
+          setShowAuth(false); setCloudReady(false);
+          setCloudStatus("Offline · changes are saved on this device");
+          lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
+        } else {
+          setCloudReady(false); setCloudStatus(error instanceof Error ? error.message : "Cloud sync unavailable");
+        }
+      }
+    }
+    void bootstrap();
+    return () => { active = false; };
+  }, []);
+
+  workspaceSnapshotRef.current = { tasks, notes };
+
+  useEffect(() => {
+    if (!loaded) return;
+    const currentSignature = JSON.stringify({ tasks, notes });
+    try {
+      localStorage.setItem(workspaceUserId ? "kivora-tasks-user-" + workspaceUserId : "kivora-tasks-v1", JSON.stringify(tasks));
+      localStorage.setItem(workspaceUserId ? "kivora-notes-user-" + workspaceUserId : "kivora-notes-v1", JSON.stringify(notes));
+      if (workspaceUserId && lastSavedSignatureRef.current !== null && currentSignature !== lastSavedSignatureRef.current) {
+        localStorage.setItem("kivora-workspace-dirty-" + workspaceUserId, "1");
+        setCloudStatus(networkOnline ? "Changes saved locally · waiting to sync" : "Offline · changes saved on this device");
+      }
+      lastSavedSignatureRef.current = currentSignature;
+    } catch { setCloudStatus("Local storage unavailable. Your changes may not be saved."); }
+  }, [tasks, notes, loaded, workspaceUserId, networkOnline]);
+
+  useEffect(() => {
+    if (!workspaceUserId || !cloudReady || !networkOnline || syncInFlightRef.current) return;
+    const dirtyKey = "kivora-workspace-dirty-" + workspaceUserId;
+    if (localStorage.getItem(dirtyKey) !== "1") return;
+    const timer = window.setTimeout(async () => {
+      if (syncInFlightRef.current || !navigator.onLine) return;
+      syncInFlightRef.current = true;
+      const snapshot = workspaceSnapshotRef.current;
+      const submittedSignature = JSON.stringify(snapshot);
+      setCloudStatus("Syncing saved changes…");
+      try {
+        const taskResponse = await apiFetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "tasks", items: snapshot.tasks }) });
+        if (!taskResponse.ok) throw new Error("Task changes could not be synchronized.");
+        const noteResponse = await apiFetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "notes", items: snapshot.notes }) });
+        if (!noteResponse.ok) throw new Error("Note changes could not be synchronized.");
+        if (JSON.stringify(workspaceSnapshotRef.current) === submittedSignature && localStorage.getItem("kivora-last-user-v1") === workspaceUserId) {
+          localStorage.removeItem(dirtyKey); setCloudStatus("All changes synced");
+        } else { setCloudStatus("Newer local changes are waiting to sync"); }
+      } catch (error) { setCloudStatus((error instanceof Error ? error.message : "Sync failed") + " Your local copy is safe."); }
+      finally { syncInFlightRef.current = false; }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [tasks, notes, workspaceUserId, cloudReady, networkOnline]);
 
   useEffect(() => {
     try {
