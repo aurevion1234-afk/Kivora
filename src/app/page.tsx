@@ -1,5 +1,10 @@
 "use client";
 
+const API_ORIGIN = (import.meta as ImportMeta & { env: { VITE_KIVORA_API_URL?: string } }).env.VITE_KIVORA_API_URL || "https://kivora-kavyas-projects-0c497e61.vercel.app";
+async function apiFetch(path: string, init?: RequestInit) {
+  return fetch(new URL(path, API_ORIGIN).toString(), { ...init, credentials: "include" });
+}
+
 import { useEffect, useMemo, useState } from "react";
 
 type Task = {
@@ -49,7 +54,7 @@ function AuthScreen({ onGuest, onAuthenticated }: { onGuest: () => void; onAuthe
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/auth/" + (mode === "signup" ? "signup" : "signin"), {
+      const response = await apiFetch("/api/auth/" + (mode === "signup" ? "signup" : "signin"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password, name })
       });
@@ -70,7 +75,7 @@ function AuthScreen({ onGuest, onAuthenticated }: { onGuest: () => void; onAuthe
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/auth/resend", {
+      const response = await apiFetch("/api/auth/resend", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email })
       });
@@ -86,7 +91,7 @@ function AuthScreen({ onGuest, onAuthenticated }: { onGuest: () => void; onAuthe
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/auth/recover", {
+      const response = await apiFetch("/api/auth/recover", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email })
       });
@@ -192,7 +197,7 @@ export default function Home() {
       setLoaded(true);
 
       try {
-        const authResponse = await fetch("/api/auth/me", { cache: "no-store" });
+        const authResponse = await apiFetch("/api/auth/me", { cache: "no-store" });
         const authData = authResponse.ok ? await authResponse.json() : null;
         if (!active) return;
         if (authData?.user?.id) {
@@ -200,7 +205,7 @@ export default function Home() {
           setAccountEmail(typeof authData.user.email === "string" ? authData.user.email : "Signed-in account");
           setShowAuth(false);
           setCloudStatus("Loading cloud workspace…");
-          const workspaceResponse = await fetch("/api/workspace", { cache: "no-store" });
+          const workspaceResponse = await apiFetch("/api/workspace", { cache: "no-store" });
           if (!workspaceResponse.ok) throw new Error("Your cloud workspace could not be loaded. Your local data has not been overwritten.");
           const remote = await workspaceResponse.json() as { tasks?: Task[]; notes?: Note[] };
           const remoteTasks = Array.isArray(remote.tasks) ? remote.tasks : [];
@@ -256,8 +261,8 @@ export default function Home() {
       setCloudStatus("Saving changes…");
       try {
         const [tasksResponse, notesResponse] = await Promise.all([
-          fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "tasks", items: tasks }), signal: controller.signal }),
-          fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "notes", items: notes }), signal: controller.signal })
+          apiFetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "tasks", items: tasks }), signal: controller.signal }),
+          apiFetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "notes", items: notes }), signal: controller.signal })
         ]);
         if (!tasksResponse.ok || !notesResponse.ok) throw new Error("Cloud save failed. Your changes remain on this device.");
         setCloudStatus("All changes synced");
@@ -301,7 +306,7 @@ export default function Home() {
   async function signOut() {
     setSigningOut(true);
     try {
-      await fetch("/api/auth/signout", { method: "POST" });
+      await apiFetch("/api/auth/signout", { method: "POST" });
       setAccountEmail("");
       setWorkspaceUserId("");
       setCloudReady(true);
