@@ -1,8 +1,13 @@
 "use client";
 
-const API_ORIGIN = typeof window !== "undefined" && window.location.hostname === "localhost" ? "https://kivora-kavyas-projects-0c497e61.vercel.app" : window.location.origin;
+function getApiOrigin() {
+  if (typeof window === "undefined") return "https://kivora-kavyas-projects-0c497e61.vercel.app";
+  return window.location.hostname === "localhost"
+    ? "https://kivora-kavyas-projects-0c497e61.vercel.app"
+    : window.location.origin;
+}
 async function apiFetch(path: string, init?: RequestInit) {
-  return fetch(new URL(path, API_ORIGIN).toString(), { ...init, credentials: "include" });
+  return fetch(new URL(path, getApiOrigin()).toString(), { ...init, credentials: "include" });
 }
 
 import { useEffect, useMemo, useState } from "react";
