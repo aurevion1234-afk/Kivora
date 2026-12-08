@@ -3,7 +3,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 const config: CapacitorConfig = {
   appId: "com.kivora.app",
   appName: "Kivora",
-  webDir: "out",
+  webDir: "android-assets",
   server: {
     // Kivora's Next.js API routes and Supabase session endpoints remain hosted on Vercel.
     // The Android app loads the production web app inside a native Capacitor WebView.
