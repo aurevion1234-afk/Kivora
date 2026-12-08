@@ -195,6 +195,7 @@ export default function Home() {
   const [cloudStatus, setCloudStatus] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [networkOnline, setNetworkOnline] = useState(true);
+  const [syncRetryToken, setSyncRetryToken] = useState(0);
   const lastSavedSignatureRef = useRef<string | null>(null);
   const workspaceSnapshotRef = useRef({ tasks, notes });
   const syncInFlightRef = useRef(false);
@@ -248,6 +249,8 @@ export default function Home() {
           const email = typeof authData.user.email === "string" ? authData.user.email : "Signed-in account";
           fallbackTasks = readTasks("kivora-tasks-user-" + fallbackUserId);
           fallbackNotes = readNotes("kivora-notes-user-" + fallbackUserId);
+          setTasks(fallbackTasks); setNotes(fallbackNotes);
+          lastSavedSignatureRef.current = JSON.stringify({ tasks: fallbackTasks, notes: fallbackNotes });
           setWorkspaceUserId(fallbackUserId); setAccountEmail(email); setShowAuth(false);
           localStorage.setItem("kivora-last-user-v1", fallbackUserId);
           localStorage.setItem("kivora-user-email-" + fallbackUserId, email);
@@ -357,10 +360,13 @@ export default function Home() {
           localStorage.removeItem(dirtyKey); setCloudStatus("All changes synced");
         } else { setCloudStatus("Newer local changes are waiting to sync"); }
       } catch (error) { setCloudStatus((error instanceof Error ? error.message : "Sync failed") + " Your local copy is safe."); }
-      finally { syncInFlightRef.current = false; }
+      finally {
+        syncInFlightRef.current = false;
+        if (localStorage.getItem(dirtyKey) === "1" && JSON.stringify(workspaceSnapshotRef.current) !== submittedSignature && navigator.onLine) setSyncRetryToken(value => value + 1);
+      }
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [tasks, notes, workspaceUserId, cloudReady, networkOnline]);
+  }, [tasks, notes, workspaceUserId, cloudReady, networkOnline, syncRetryToken]);
 
   useEffect(() => {
     try {
