@@ -10,8 +10,8 @@ function unavailable() {
 }
 
 function saveTokens(response: NextResponse, data: { access_token?: string; refresh_token?: string; expires_in?: number }) {
-  const secure = process.env.NODE_ENV === "production";
-  if (data.access_token) response.cookies.set(accessCookie, data.access_token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: data.expires_in ?? 3600 });
+  const secure = true;
+  if (data.access_token) response.cookies.set(accessCookie, data.access_token, { httpOnly: true, secure, sameSite: "none", path: "/", maxAge: data.expires_in ?? 3600 });
   if (data.refresh_token) response.cookies.set(refreshCookie, data.refresh_token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 2592000 });
 }
 
