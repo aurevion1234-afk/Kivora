@@ -184,14 +184,22 @@ export default function Home() {
           const remote = await workspaceResponse.json() as { tasks?: Task[]; notes?: Note[] };
           const remoteTasks = Array.isArray(remote.tasks) ? remote.tasks : [];
           const remoteNotes = Array.isArray(remote.notes) ? remote.notes : [];
+          let cachedTasks = guestTasks;
+          let cachedNotes = guestNotes;
+          try {
+            const accountTasks = JSON.parse(localStorage.getItem("kivora-tasks-user-" + authData.user.id) || "null") as Task[] | null;
+            if (Array.isArray(accountTasks)) cachedTasks = accountTasks.filter(task => task && typeof task.title === "string").map(task => ({ ...task, id: isUuid(task.id) ? task.id : crypto.randomUUID() }));
+            const accountNotes = JSON.parse(localStorage.getItem("kivora-notes-user-" + authData.user.id) || "null") as unknown[] | null;
+            if (Array.isArray(accountNotes)) cachedNotes = accountNotes.map(note => typeof note === "string" ? ({ id: crypto.randomUUID(), content: note }) : note && typeof note === "object" && "content" in note && typeof (note as Note).content === "string" ? ({ id: isUuid((note as Note).id) ? (note as Note).id : crypto.randomUUID(), content: (note as Note).content }) : null).filter((note): note is Note => !!note && !!note.content.trim());
+          } catch { /* Use the guest workspace as the migration source. */ }
           if (remoteTasks.length || remoteNotes.length) {
             setTasks(remoteTasks);
             setNotes(remoteNotes);
             setCloudStatus("Cloud workspace loaded");
           } else {
-            setTasks(guestTasks);
-            setNotes(guestNotes);
-            setCloudStatus(guestTasks.length || guestNotes.length ? "Migrating this device's workspace…" : "Cloud workspace ready");
+            setTasks(cachedTasks);
+            setNotes(cachedNotes);
+            setCloudStatus(cachedTasks.length || cachedNotes.length ? "Restoring local workspace to cloud…" : "Cloud workspace ready");
           }
           setCloudReady(true);
         } else {
