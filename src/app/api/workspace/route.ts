@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return error("Cross-origin workspace updates are not allowed.", 403);
+  if (origin && !new Set(["https://localhost", "http://localhost", "capacitor://localhost", "https://kivora-kavyas-projects-0c497e61.vercel.app"]).has(origin)) return error("Cross-origin workspace updates are not allowed.", 403);
   if (request.headers.get("sec-fetch-site") === "cross-site") return error("Cross-origin workspace updates are not allowed.", 403);
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || !["tasks", "notes"].includes(String(body.kind))) return error("A valid workspace payload is required.", 400);
