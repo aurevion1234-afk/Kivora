@@ -194,6 +194,10 @@ export default function Home() {
   const [cloudReady, setCloudReady] = useState(false);
   const [cloudStatus, setCloudStatus] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+  const [networkOnline, setNetworkOnline] = useState(true);
+  const lastSavedSignatureRef = useRef<string | null>(null);
+  const workspaceSnapshotRef = useRef({ tasks, notes });
+  const syncInFlightRef = useRef(false);
 
   useEffect(() => {
     let active = true;
