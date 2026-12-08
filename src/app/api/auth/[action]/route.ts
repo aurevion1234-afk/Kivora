@@ -42,7 +42,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       if (!email || !email.includes("@")) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
       if (password.length < 8 || password.length > 72) return NextResponse.json({ error: "Password must be between 8 and 72 characters." }, { status: 400 });
       const siteOrigin = new URL(request.url).origin;
-      const callback = new URL("/auth/confirm", siteOrigin).toString();
+      const callback = new URL("/auth/confirm/client", siteOrigin).toString();
       const path = action === "signup"
         ? "signup?redirect_to=" + encodeURIComponent(callback)
         : "token?grant_type=password";
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     if (action === "resend") {
       if (!email || !email.includes("@")) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
       const siteOrigin = new URL(request.url).origin;
-      const callback = new URL("/auth/confirm", siteOrigin).toString();
+      const callback = new URL("/auth/confirm/client", siteOrigin).toString();
       const upstream = await authRequest("resend", {
         type: "signup",
         email,
