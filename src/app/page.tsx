@@ -164,7 +164,16 @@ export default function Home() {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [activeNav, setActiveNav] = useState("Home");
   const [focusSeconds, setFocusSeconds] = useState(1500);
+  const [focusDuration, setFocusDuration] = useState(25);
+  const [customMinutes, setCustomMinutes] = useState("25");
   const [focusRunning, setFocusRunning] = useState(false);
+  const [focusEndsAt, setFocusEndsAt] = useState<number | null>(null);
+  const [focusTaskId, setFocusTaskId] = useState("");
+  const [ringtone, setRingtone] = useState("soft-chime");
+  const [ringtoneVolume, setRingtoneVolume] = useState(70);
+  const [customRingtoneUrl, setCustomRingtoneUrl] = useState("");
+  const [customRingtoneName, setCustomRingtoneName] = useState("");
+  const [focusSessions, setFocusSessions] = useState<Array<{ completedAt: string; minutes: number; taskTitle: string }>>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [newNote, setNewNote] = useState("");
   const [lightMode, setLightMode] = useState(false);
@@ -279,10 +288,77 @@ export default function Home() {
   }, [tasks, notes, workspaceUserId, cloudReady]);
 
   useEffect(() => {
-    if (!focusRunning) return;
-    const timer = window.setInterval(() => setFocusSeconds(value => { if (value <= 1) { window.clearInterval(timer); setFocusRunning(false); return 0; } return value - 1; }), 1000);
+    try {
+      const saved = JSON.parse(localStorage.getItem("kivora-focus-settings-v1") || "{}");
+      if (typeof saved.duration === "number" && saved.duration >= 1 && saved.duration <= 240) {
+        setFocusDuration(saved.duration); setCustomMinutes(String(saved.duration)); setFocusSeconds(saved.duration * 60);
+      }
+      if (typeof saved.ringtone === "string") setRingtone(saved.ringtone);
+      if (typeof saved.volume === "number") setRingtoneVolume(Math.max(0, Math.min(100, saved.volume)));
+      const history = JSON.parse(localStorage.getItem("kivora-focus-history-v1") || "[]");
+      if (Array.isArray(history)) setFocusSessions(history.slice(0, 30));
+    } catch { /* Ignore invalid local focus settings. */ }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("kivora-focus-settings-v1", JSON.stringify({ duration: focusDuration, ringtone, volume: ringtoneVolume }));
+  }, [focusDuration, ringtone, ringtoneVolume]);
+
+  useEffect(() => {
+    if (!focusRunning || focusEndsAt === null) return;
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000));
+      setFocusSeconds(remaining);
+      if (remaining === 0) {
+        setFocusRunning(false);
+        setFocusEndsAt(null);
+        const taskTitle = tasks.find(task => task.id === focusTaskId)?.title || "Unassigned focus";
+        const session = { completedAt: new Date().toISOString(), minutes: focusDuration, taskTitle };
+        setFocusSessions(current => {
+          const next = [session, ...current].slice(0, 30);
+          localStorage.setItem("kivora-focus-history-v1", JSON.stringify(next));
+          return next;
+        });
+        if (ringtone === "custom" && customRingtoneUrl) {
+          const audio = new Audio(customRingtoneUrl);
+          audio.volume = ringtoneVolume / 100;
+          void audio.play().catch(() => {});
+        } else {
+          try {
+            const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+            if (AudioContextClass) {
+              const context = new AudioContextClass();
+              const patterns: Record<string, number[]> = {
+                "soft-chime": [659.25, 783.99, 987.77],
+                "gentle-bell": [523.25, 659.25, 783.99, 659.25],
+                "deep-pulse": [392, 392, 523.25]
+              };
+              const notes = patterns[ringtone] || patterns["soft-chime"];
+              notes.forEach((frequency, index) => {
+                const oscillator = context.createOscillator();
+                const gain = context.createGain();
+                const start = context.currentTime + index * 0.28;
+                oscillator.type = "sine";
+                oscillator.frequency.value = frequency;
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.exponentialRampToValueAtTime(Math.max(0.001, ringtoneVolume / 100 * 0.18), start + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+                oscillator.connect(gain); gain.connect(context.destination);
+                oscillator.start(start); oscillator.stop(start + 0.45);
+              });
+              window.setTimeout(() => void context.close(), 1800);
+            }
+          } catch { /* Audio may be unavailable or blocked by device settings. */ }
+        }
+        if ("Notification" in window && Notification.permission === "granted") {
+          new Notification("Focus session complete", { body: taskTitle + " · " + focusDuration + " minutes" });
+        }
+      }
+    };
+    updateRemaining();
+    const timer = window.setInterval(updateRemaining, 250);
     return () => window.clearInterval(timer);
-  }, [focusRunning]);
+  }, [focusRunning, focusEndsAt, focusDuration, focusTaskId, tasks, ringtone, ringtoneVolume, customRingtoneUrl]);
   function saveNotes(next: Note[]) { setNotes(next); }
 
   const completed = tasks.filter(t => t.done).length;
@@ -469,11 +545,22 @@ export default function Home() {
           </section>}
 
           {activeNav === "Focus Mode" && <section className="section-workspace focus-workspace">
-            <div className="panel-heading"><div><p className="eyebrow">PROTECT YOUR ATTENTION</p><h2>Focus Mode</h2></div><span className="week-label">POMODORO SESSION</span></div>
-            <p className="section-intro">A single task. A defined interval. A deliberate break.</p>
+            <div className="panel-heading"><div><p className="eyebrow">PROTECT YOUR ATTENTION</p><h2>Focus Mode</h2></div><span className="week-label">FOCUS SESSION</span></div>
+            <p className="section-intro">Choose your interval, select a task and protect a block of uninterrupted attention.</p>
             <div className="focus-clock"><div className="focus-orbit"><div><strong>{String(Math.floor(focusSeconds / 60)).padStart(2,"0")}:{String(focusSeconds % 60).padStart(2,"0")}</strong><span>{focusSeconds === 0 ? "SESSION COMPLETE" : focusRunning ? "STAY IN THE MOMENT" : "READY WHEN YOU ARE"}</span></div></div></div>
-            <div className="focus-controls"><button className="primary-button" onClick={() => { if (focusSeconds === 0) setFocusSeconds(1500); setFocusRunning(value => !value); }}>{focusRunning ? "Pause session" : focusSeconds === 0 ? "Start again" : "Start focus"}</button><button className="cancel-button" onClick={() => { setFocusRunning(false); setFocusSeconds(1500); }}>Reset 25 min</button></div>
-            <div className="focus-task-picker"><label>SESSION TASK</label><select defaultValue=""><option value="">Choose a task (optional)</option>{tasks.filter(task => !task.done).map(task=><option key={task.id} value={task.id}>{task.title}</option>)}</select></div>
+            <div className="focus-presets">{[15,25,45,60].map(minutes=><button type="button" key={minutes} className={focusDuration===minutes?"focus-preset selected":"focus-preset"} disabled={focusRunning} onClick={()=>{setFocusDuration(minutes);setCustomMinutes(String(minutes));setFocusSeconds(minutes*60);}}>{minutes} min</button>)}</div>
+            <div className="focus-custom-duration"><label htmlFor="focus-custom-minutes">CUSTOM MINUTES</label><input id="focus-custom-minutes" type="number" min="1" max="240" value={customMinutes} disabled={focusRunning} onChange={e=>setCustomMinutes(e.target.value)} /><button type="button" className="setting-toggle" disabled={focusRunning || !/^\\d+$/.test(customMinutes) || Number(customMinutes)<1 || Number(customMinutes)>240} onClick={()=>{const minutes=Number(customMinutes);setFocusDuration(minutes);setFocusSeconds(minutes*60);}}>Apply</button></div>
+            <div className="focus-controls"><button className="primary-button" onClick={()=>{if(focusRunning){setFocusRunning(false);setFocusEndsAt(null);}else{if(focusSeconds===0)setFocusSeconds(focusDuration*60);setFocusEndsAt(Date.now()+(focusSeconds===0?focusDuration*60:focusSeconds)*1000);setFocusRunning(true);}}}>{focusRunning?"Pause session":focusSeconds===0?"Start again":"Start focus"}</button><button className="cancel-button" onClick={()=>{setFocusRunning(false);setFocusEndsAt(null);setFocusSeconds(focusDuration*60);}}>Reset timer</button></div>
+            <div className="focus-task-picker"><label htmlFor="focus-task">SESSION TASK</label><select id="focus-task" value={focusTaskId} disabled={focusRunning} onChange={e=>setFocusTaskId(e.target.value)}><option value="">Choose a task (optional)</option>{tasks.filter(task=>!task.done).map(task=><option key={task.id} value={task.id}>{task.title}</option>)}</select></div>
+            <div className="focus-settings">
+              <div className="focus-settings-heading"><div><strong>Completion sound</strong><p>Choose what Kivora plays when your session ends.</p></div></div>
+              <label className="focus-setting-row">RINGTONE<select value={ringtone} onChange={e=>setRingtone(e.target.value)}><option value="soft-chime">Soft chime</option><option value="gentle-bell">Gentle bell</option><option value="deep-pulse">Deep pulse</option><option value="custom">Uploaded audio</option></select></label>
+              {ringtone==="custom" && <label className="focus-setting-row">CUSTOM AUDIO<input type="file" accept="audio/*" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(customRingtoneUrl)URL.revokeObjectURL(customRingtoneUrl);setCustomRingtoneUrl(URL.createObjectURL(file));setCustomRingtoneName(file.name);}}/><small>{customRingtoneName || "Choose an audio file. It remains available until this app session ends."}</small></label>}
+              <div className="focus-volume"><label htmlFor="focus-volume">VOLUME <strong>{ringtoneVolume}%</strong></label><input id="focus-volume" type="range" min="0" max="100" value={ringtoneVolume} onChange={e=>setRingtoneVolume(Number(e.target.value))}/></div>
+              <button type="button" className="setting-toggle" onClick={()=>{if(ringtone==="custom"&&customRingtoneUrl){const audio=new Audio(customRingtoneUrl);audio.volume=ringtoneVolume/100;void audio.play().catch(()=>{});}else{const AudioContextClass=window.AudioContext||(window as typeof window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;if(!AudioContextClass)return;const context=new AudioContextClass();const notes=ringtone==="gentle-bell"?[523.25,659.25,783.99,659.25]:ringtone==="deep-pulse"?[392,392,523.25]:[659.25,783.99,987.77];notes.forEach((frequency,index)=>{const oscillator=context.createOscillator();const gain=context.createGain();const start=context.currentTime+index*.28;oscillator.frequency.value=frequency;gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(Math.max(.001,ringtoneVolume/100*.18),start+.025);gain.gain.exponentialRampToValueAtTime(.0001,start+.42);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(start);oscillator.stop(start+.45);});window.setTimeout(()=>void context.close(),1800);}}}>Preview ringtone</button>
+              <p className="focus-audio-note">Sound plays when Kivora is open and able to run audio. Background and locked-screen alerts depend on Android notification permissions and native alarm support.</p>
+            </div>
+            <div className="focus-history"><div className="focus-settings-heading"><div><strong>Recent sessions</strong><p>{focusSessions.length} recorded sessions on this device</p></div></div>{focusSessions.length===0?<p className="empty-state">Completed focus sessions will appear here.</p>:focusSessions.slice(0,5).map((session,index)=><div className="focus-history-row" key={session.completedAt+index}><span>{session.taskTitle}</span><strong>{session.minutes} min</strong><small>{new Date(session.completedAt).toLocaleDateString()}</small></div>)}</div>
           </section>}
           {activeNav === "Library" && <section className="section-workspace library-workspace">
             <div className="panel-heading"><div><p className="eyebrow">YOUR PRIVATE SPACE</p><h2>Library</h2></div><span className="week-label">{notes.length} NOTES</span></div>
