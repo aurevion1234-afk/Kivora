@@ -78,7 +78,16 @@ export async function POST(request: NextRequest) {
   if (!rows) return error("The workspace data is invalid or exceeds its limits.", 400);
   const table = kind === "tasks" ? "kivora_tasks" : "kivora_notes";
   try {
-    const response = await supabase(request, table + "?on_conflict=id", "POST", rows);
+    const token = request.cookies.get(accessCookie)?.value;
+    if (!token || !supabaseUrl || !anonKey) return error("Sign in to access cloud sync.", 401);
+    const ownerResponse = await fetch(supabaseUrl + "/auth/v1/user", {
+      headers: { apikey: anonKey, Authorization: "Bearer " + token }, cache: "no-store"
+    });
+    if (!ownerResponse.ok) return error("Your session expired. Sign in again to sync your workspace.", 401);
+    const owner = await ownerResponse.json() as { id?: string };
+    if (!owner.id) return error("Unable to verify workspace ownership.", 401);
+    const ownedRows = rows.map(row => ({ ...row, user_id: owner.id }));
+    const response = await supabase(request, table + "?on_conflict=id", "POST", ownedRows);
     if (response.status === 401) return error("Your session expired. Sign in again to sync your workspace.", 401);
     if (!response.ok) return error("Unable to save your cloud workspace.", 502);
     return NextResponse.json({ ok: true, count: rows.length });
