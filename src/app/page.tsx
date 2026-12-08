@@ -268,7 +268,9 @@ export default function Home() {
           const remote = await response.json() as { tasks?: Task[]; notes?: Note[] };
           const remoteTasks = Array.isArray(remote.tasks) ? remote.tasks : [];
           const remoteNotes = Array.isArray(remote.notes) ? remote.notes : [];
-          const restoreLocal = remoteTasks.length === 0 && remoteNotes.length === 0 && (fallbackTasks.length > 0 || fallbackNotes.length > 0);
+          const hasLocalWorkspace = fallbackTasks.length > 0 || fallbackNotes.length > 0;
+          const localDiffers = JSON.stringify({ tasks: fallbackTasks, notes: fallbackNotes }) !== JSON.stringify({ tasks: remoteTasks, notes: remoteNotes });
+          const restoreLocal = hasLocalWorkspace && localDiffers;
           const nextTasks = restoreLocal ? fallbackTasks : remoteTasks;
           const nextNotes = restoreLocal ? fallbackNotes : remoteNotes;
           if (restoreLocal) localStorage.setItem(dirtyKey, "1");
