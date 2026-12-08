@@ -198,6 +198,7 @@ export default function Home() {
   const lastSavedSignatureRef = useRef<string | null>(null);
   const workspaceSnapshotRef = useRef({ tasks, notes });
   const syncInFlightRef = useRef(false);
+  const workspaceHydratedRef = useRef(false);
 
   useEffect(() => {
     const online = () => setNetworkOnline(true);
@@ -224,12 +225,14 @@ export default function Home() {
       let fallbackTasks: Task[] = [];
       let fallbackNotes: Note[] = [];
       if (isUuid(fallbackUserId)) {
+        workspaceHydratedRef.current = true;
         fallbackTasks = readTasks("kivora-tasks-user-" + fallbackUserId);
         fallbackNotes = readNotes("kivora-notes-user-" + fallbackUserId);
         setTasks(fallbackTasks); setNotes(fallbackNotes); setWorkspaceUserId(fallbackUserId);
         setAccountEmail(localStorage.getItem("kivora-user-email-" + fallbackUserId) || "Offline account");
         setShowAuth(false); lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
       } else {
+        workspaceHydratedRef.current = true;
         setTasks(guestTasks); setNotes(guestNotes); lastSavedSignatureRef.current = signature(guestTasks, guestNotes);
       }
       setLightMode(localStorage.getItem("kivora-light-mode") === "true");
@@ -241,6 +244,7 @@ export default function Home() {
         if (!active) return;
         if (authData?.user?.id && isUuid(authData.user.id)) {
           fallbackUserId = authData.user.id;
+          workspaceHydratedRef.current = false;
           const email = typeof authData.user.email === "string" ? authData.user.email : "Signed-in account";
           fallbackTasks = readTasks("kivora-tasks-user-" + fallbackUserId);
           fallbackNotes = readNotes("kivora-notes-user-" + fallbackUserId);
@@ -251,6 +255,7 @@ export default function Home() {
           if (localStorage.getItem(dirtyKey) === "1") {
             setTasks(fallbackTasks); setNotes(fallbackNotes);
             lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
+            workspaceHydratedRef.current = true;
             setCloudStatus("Pending changes will sync when connected"); setCloudReady(true); return;
           }
           setCloudStatus("Loading cloud workspace…");
@@ -264,11 +269,13 @@ export default function Home() {
           const nextNotes = restoreLocal ? fallbackNotes : remoteNotes;
           if (restoreLocal) localStorage.setItem(dirtyKey, "1");
           lastSavedSignatureRef.current = signature(nextTasks, nextNotes);
+          workspaceHydratedRef.current = true;
           setTasks(nextTasks); setNotes(nextNotes);
           setCloudStatus(restoreLocal ? "Restored local workspace · syncing…" : "Cloud workspace loaded");
           setCloudReady(true);
         } else {
           localStorage.removeItem("kivora-last-user-v1");
+          workspaceHydratedRef.current = true;
           setWorkspaceUserId(""); setAccountEmail(""); setTasks(guestTasks); setNotes(guestNotes);
           lastSavedSignatureRef.current = signature(guestTasks, guestNotes); setCloudReady(true);
         }
@@ -278,6 +285,7 @@ export default function Home() {
           setWorkspaceUserId(fallbackUserId); setTasks(fallbackTasks); setNotes(fallbackNotes);
           setAccountEmail(localStorage.getItem("kivora-user-email-" + fallbackUserId) || "Offline account");
           setShowAuth(false); setCloudReady(false);
+          workspaceHydratedRef.current = true;
           setCloudStatus("Offline · changes are saved on this device");
           lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
         } else {
@@ -292,7 +300,32 @@ export default function Home() {
   workspaceSnapshotRef.current = { tasks, notes };
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!networkOnline || !workspaceUserId || cloudReady) return;
+    let active = true;
+    async function recoverCloud() {
+      try {
+        const auth = await apiFetch("/api/auth/me", { cache: "no-store" });
+        if (!auth.ok) throw new Error("Sign in again to resume cloud sync.");
+        const authData = await auth.json();
+        if (authData?.user?.id !== workspaceUserId) throw new Error("This local workspace belongs to a different account.");
+        const dirtyKey = "kivora-workspace-dirty-" + workspaceUserId;
+        if (localStorage.getItem(dirtyKey) !== "1") {
+          const response = await apiFetch("/api/workspace", { cache: "no-store" });
+          if (!response.ok) throw new Error("Cloud workspace is still unavailable.");
+          const remote = await response.json() as { tasks?: Task[]; notes?: Note[] };
+          const nextTasks = Array.isArray(remote.tasks) ? remote.tasks : [];
+          const nextNotes = Array.isArray(remote.notes) ? remote.notes : [];
+          if (active) { lastSavedSignatureRef.current = JSON.stringify({ tasks: nextTasks, notes: nextNotes }); workspaceHydratedRef.current = true; setTasks(nextTasks); setNotes(nextNotes); }
+        }
+        if (active) { setCloudReady(true); setCloudStatus(localStorage.getItem(dirtyKey) === "1" ? "Pending changes · syncing…" : "Cloud workspace restored"); }
+      } catch (error) { if (active) setCloudStatus(error instanceof Error ? error.message : "Cloud reconnect failed"); }
+    }
+    void recoverCloud();
+    return () => { active = false; };
+  }, [networkOnline, workspaceUserId, cloudReady]);
+
+  useEffect(() => {
+    if (!loaded || !workspaceHydratedRef.current) return;
     const currentSignature = JSON.stringify({ tasks, notes });
     try {
       localStorage.setItem(workspaceUserId ? "kivora-tasks-user-" + workspaceUserId : "kivora-tasks-v1", JSON.stringify(tasks));
@@ -427,11 +460,17 @@ export default function Home() {
       setWorkspaceUserId("");
       setCloudReady(true);
       setCloudStatus("");
+      localStorage.removeItem("kivora-last-user-v1");
+      lastSavedSignatureRef.current = null;
       try {
         const guestTasks = JSON.parse(localStorage.getItem("kivora-tasks-v1") || "[]") as Task[];
         const guestNotes = JSON.parse(localStorage.getItem("kivora-notes-v1") || "[]") as unknown[];
-        setTasks(Array.isArray(guestTasks) ? guestTasks : []);
-        setNotes(Array.isArray(guestNotes) ? guestNotes.map(note => typeof note === "string" ? { id: crypto.randomUUID(), content: note } : note as Note) : []);
+        const nextGuestTasks = Array.isArray(guestTasks) ? guestTasks : [];
+        const nextGuestNotes = Array.isArray(guestNotes) ? guestNotes.map(note => typeof note === "string" ? { id: crypto.randomUUID(), content: note } : note as Note) : [];
+        setTasks(nextGuestTasks);
+        setNotes(nextGuestNotes);
+        workspaceHydratedRef.current = true;
+        lastSavedSignatureRef.current = JSON.stringify({ tasks: nextGuestTasks, notes: nextGuestNotes });
       } catch { setTasks([]); setNotes([]); }
       setProfileOpen(false);
       setShowAuth(true);
@@ -481,6 +520,7 @@ export default function Home() {
       <section className="main-area">
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <b>{activeNav}</b></div>
+          <div className="workspace-connectivity" role="status">{!networkOnline ? "OFFLINE · SAVED ON DEVICE" : workspaceUserId ? (cloudStatus || "CLOUD SYNC READY") : "GUEST · SAVED ON DEVICE"}</div>
           <div className="top-actions"><span className="date-chip">{dateLabel()}</span><button className="icon-button" aria-label="Notifications">♧</button><span className="avatar small-avatar">K</span></div>
         </header>
 
