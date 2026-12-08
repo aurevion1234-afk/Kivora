@@ -10,6 +10,8 @@ type Task = {
   due: string;
   done: boolean;
 };
+type Note = { id: string; content: string };
+const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
 const initialTasks: Task[] = [];
 
@@ -132,7 +134,7 @@ export default function Home() {
   const [activeNav, setActiveNav] = useState("Home");
   const [focusSeconds, setFocusSeconds] = useState(1500);
   const [focusRunning, setFocusRunning] = useState(false);
-  const [notes, setNotes] = useState<string[]>([]);
+  const [notes, setNotes] = useState<Note[]>([]);
   const [newNote, setNewNote] = useState("");
   const [lightMode, setLightMode] = useState(false);
   const [filter, setFilter] = useState("All");
@@ -144,43 +146,105 @@ export default function Home() {
   const [showAuth, setShowAuth] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [accountEmail, setAccountEmail] = useState("");
+  const [workspaceUserId, setWorkspaceUserId] = useState("");
+  const [cloudReady, setCloudReady] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState("");
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    fetch("/api/auth/me").then(response => response.ok ? response.json() : null).then(data => {
-      if (data?.user) {
-        setShowAuth(false);
-        setAccountEmail(typeof data.user.email === "string" ? data.user.email : "Signed-in account");
+    let active = true;
+    async function bootstrap() {
+      let guestTasks: Task[] = [];
+      let guestNotes: Note[] = [];
+      try {
+        const savedTasks = JSON.parse(localStorage.getItem("kivora-tasks-v1") || "[]") as Task[];
+        guestTasks = Array.isArray(savedTasks) ? savedTasks.filter(task => task && typeof task.title === "string").map(task => ({ ...task, id: isUuid(task.id) ? task.id : crypto.randomUUID() })) : [];
+      } catch { guestTasks = []; }
+      try {
+        const savedNotes = JSON.parse(localStorage.getItem("kivora-notes-v1") || "[]") as unknown[];
+        guestNotes = Array.isArray(savedNotes) ? savedNotes.map(note => typeof note === "string" ? ({ id: crypto.randomUUID(), content: note }) : note && typeof note === "object" && "content" in note && typeof note.content === "string" ? ({ id: typeof (note as Note).id === "string" && isUuid((note as Note).id) ? (note as Note).id : crypto.randomUUID(), content: (note as Note).content }) : null).filter((note): note is Note => !!note && !!note.content.trim()) : [];
+      } catch { guestNotes = []; }
+      if (!active) return;
+      setTasks(guestTasks);
+      setNotes(guestNotes);
+      setLightMode(localStorage.getItem("kivora-light-mode") === "true");
+      setLoaded(true);
+
+      try {
+        const authResponse = await fetch("/api/auth/me", { cache: "no-store" });
+        const authData = authResponse.ok ? await authResponse.json() : null;
+        if (!active) return;
+        if (authData?.user?.id) {
+          setWorkspaceUserId(authData.user.id);
+          setAccountEmail(typeof authData.user.email === "string" ? authData.user.email : "Signed-in account");
+          setShowAuth(false);
+          setCloudStatus("Loading cloud workspace…");
+          const workspaceResponse = await fetch("/api/workspace", { cache: "no-store" });
+          if (!workspaceResponse.ok) throw new Error("Your cloud workspace could not be loaded. Your local data has not been overwritten.");
+          const remote = await workspaceResponse.json() as { tasks?: Task[]; notes?: Note[] };
+          const remoteTasks = Array.isArray(remote.tasks) ? remote.tasks : [];
+          const remoteNotes = Array.isArray(remote.notes) ? remote.notes : [];
+          if (remoteTasks.length || remoteNotes.length) {
+            setTasks(remoteTasks);
+            setNotes(remoteNotes);
+            setCloudStatus("Cloud workspace loaded");
+          } else {
+            setTasks(guestTasks);
+            setNotes(guestNotes);
+            setCloudStatus(guestTasks.length || guestNotes.length ? "Migrating this device's workspace…" : "Cloud workspace ready");
+          }
+          setCloudReady(true);
+        } else {
+          setWorkspaceUserId("");
+          setCloudReady(true);
+        }
+      } catch (error) {
+        if (!active) return;
+        setCloudStatus(error instanceof Error ? error.message : "Cloud sync unavailable");
+        setCloudReady(false);
       }
-    }).catch(() => undefined);
+    }
+    bootstrap();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("kivora-tasks-v1");
-      if (saved) {
-        const parsed = JSON.parse(saved) as Task[];
-        // Clear only the original bundled demo tasks; preserve anything the user created.
-        const isOnlyDemoContent = parsed.length > 0 && parsed.every(task => demoTaskIds.has(task.id));
-        setTasks(isOnlyDemoContent ? [] : parsed);
+    if (!loaded || (workspaceUserId && !cloudReady)) return;
+    const taskKey = workspaceUserId ? "kivora-tasks-user-" + workspaceUserId : "kivora-tasks-v1";
+    localStorage.setItem(taskKey, JSON.stringify(tasks));
+  }, [tasks, loaded, workspaceUserId, cloudReady]);
+
+  useEffect(() => {
+    if (!loaded || (workspaceUserId && !cloudReady)) return;
+    const noteKey = workspaceUserId ? "kivora-notes-user-" + workspaceUserId : "kivora-notes-v1";
+    localStorage.setItem(noteKey, JSON.stringify(notes));
+  }, [notes, loaded, workspaceUserId, cloudReady]);
+
+  useEffect(() => {
+    if (!workspaceUserId || !cloudReady) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setCloudStatus("Saving changes…");
+      try {
+        const [tasksResponse, notesResponse] = await Promise.all([
+          fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "tasks", items: tasks }), signal: controller.signal }),
+          fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "notes", items: notes }), signal: controller.signal })
+        ]);
+        if (!tasksResponse.ok || !notesResponse.ok) throw new Error("Cloud save failed. Your changes remain on this device.");
+        setCloudStatus("All changes synced");
+      } catch (error) {
+        if (!controller.signal.aborted) setCloudStatus(error instanceof Error ? error.message : "Cloud sync failed");
       }
-    } catch { /* Keep the starter plan if stored data is invalid. */ }
-    setLoaded(true);
-  }, []);
+    }, 650);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [tasks, notes, workspaceUserId, cloudReady]);
 
-  useEffect(() => {
-    if (loaded) localStorage.setItem("kivora-tasks-v1", JSON.stringify(tasks));
-  }, [tasks, loaded]);
-
-  useEffect(() => {
-    try { setNotes(JSON.parse(localStorage.getItem("kivora-notes-v1") || "[]") as string[]); setLightMode(localStorage.getItem("kivora-light-mode") === "true"); } catch { /* Empty personal library. */ }
-  }, []);
   useEffect(() => {
     if (!focusRunning) return;
     const timer = window.setInterval(() => setFocusSeconds(value => { if (value <= 1) { window.clearInterval(timer); setFocusRunning(false); return 0; } return value - 1; }), 1000);
     return () => window.clearInterval(timer);
   }, [focusRunning]);
-  function saveNotes(next: string[]) { setNotes(next); localStorage.setItem("kivora-notes-v1", JSON.stringify(next)); }
+  function saveNotes(next: Note[]) { setNotes(next); }
 
   const completed = tasks.filter(t => t.done).length;
   const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0;
@@ -210,6 +274,15 @@ export default function Home() {
     try {
       await fetch("/api/auth/signout", { method: "POST" });
       setAccountEmail("");
+      setWorkspaceUserId("");
+      setCloudReady(true);
+      setCloudStatus("");
+      try {
+        const guestTasks = JSON.parse(localStorage.getItem("kivora-tasks-v1") || "[]") as Task[];
+        const guestNotes = JSON.parse(localStorage.getItem("kivora-notes-v1") || "[]") as unknown[];
+        setTasks(Array.isArray(guestTasks) ? guestTasks : []);
+        setNotes(Array.isArray(guestNotes) ? guestNotes.map(note => typeof note === "string" ? { id: crypto.randomUUID(), content: note } : note as Note) : []);
+      } catch { setTasks([]); setNotes([]); }
       setProfileOpen(false);
       setShowAuth(true);
     } finally {
@@ -217,7 +290,7 @@ export default function Home() {
     }
   }
 
-  if (showAuth) return <AuthScreen onGuest={() => setShowAuth(false)} onAuthenticated={() => setShowAuth(false)} />;
+  if (showAuth) return <AuthScreen onGuest={() => setShowAuth(false)} onAuthenticated={() => { setShowAuth(false); window.location.reload(); }} />;
 
   return (
     <main className={lightMode ? "app-shell light-mode" : "app-shell"}>
@@ -365,20 +438,20 @@ export default function Home() {
           </section>}
           {activeNav === "Library" && <section className="section-workspace library-workspace">
             <div className="panel-heading"><div><p className="eyebrow">YOUR PRIVATE SPACE</p><h2>Library</h2></div><span className="week-label">{notes.length} NOTES</span></div>
-            <p className="section-intro">Capture ideas and keep useful thoughts close to your plans. Notes are saved on this device.</p>
-            <form className="library-compose" onSubmit={e=>{e.preventDefault();if(!newNote.trim())return;saveNotes([newNote.trim(),...notes]);setNewNote("");}}>
+            <p className="section-intro">Capture ideas and keep useful thoughts close to your plans. {accountEmail ? "Your notes sync securely to your account." : "Guest notes are saved on this device."}</p>
+            <form className="library-compose" onSubmit={e=>{e.preventDefault();if(!newNote.trim())return;saveNotes([{id:crypto.randomUUID(),content:newNote.trim()},...notes]);setNewNote("");}}>
               <textarea value={newNote} onChange={e=>setNewNote(e.target.value)} placeholder="Capture an idea, reminder, or useful thought…" rows={3} maxLength={1200}/>
               <button className="primary-button" type="submit" disabled={!newNote.trim()}>Save note</button>
             </form>
-            <div className="library-notes">{notes.map((note,index)=><article className="library-note" key={index}><p>{note}</p><button className="remove-task" aria-label="Delete note" onClick={()=>saveNotes(notes.filter((_,i)=>i!==index))}>×</button></article>)}{notes.length===0&&<div className="empty-state">Your library is empty. Save your first note above.</div>}</div>
+            <div className="library-notes">{notes.map(note=><article className="library-note" key={note.id}><p>{note.content}</p><button className="remove-task" aria-label="Delete note" onClick={()=>saveNotes(notes.filter(item=>item.id!==note.id))}>×</button></article>)}{notes.length===0&&<div className="empty-state">Your library is empty. Save your first note above.</div>}</div>
           </section>}
           {activeNav === "Settings" && <section className="section-workspace settings-workspace">
             <div className="panel-heading"><div><p className="eyebrow">MAKE KIVORA YOURS</p><h2>Settings</h2></div></div>
             <div className="settings-row"><div><strong>Appearance</strong><p>Choose the visual mode for this device.</p></div><button className="setting-toggle" aria-pressed={lightMode} onClick={()=>{const next=!lightMode;setLightMode(next);localStorage.setItem("kivora-light-mode",String(next));}}>{lightMode?"Light mode":"Midnight mode"}</button></div>
             <div className="settings-row"><div><strong>Workspace account</strong><p>{accountEmail || "Guest workspace"} · {accountEmail ? "Authenticated with Supabase" : "Local guest session"}</p></div><button className="setting-toggle" onClick={()=>setProfileOpen(true)}>Account options</button></div>
-            <div className="settings-row"><div><strong>Personal data</strong><p>{tasks.length} tasks and {notes.length} notes stored on this device.</p></div><span className="local-label">LOCAL STORAGE</span></div>
+            <div className="settings-row"><div><strong>Personal data</strong><p>{tasks.length} tasks and {notes.length} notes stored on this device.</p></div><span className="local-label">{accountEmail ? "CLOUD SYNC" : "LOCAL STORAGE"}</span></div>
           </section>}
-          <footer className="footer-note">KIVORA <span>·</span> MAKE SPACE FOR WHAT MATTERS</footer>
+          <footer className="footer-note">KIVORA <span>·</span> MAKE SPACE FOR WHAT MATTERS {accountEmail && <span className="cloud-status" role="status">· {cloudStatus || "Cloud sync ready"}</span>}</footer>
         </div>
       </section>
 
