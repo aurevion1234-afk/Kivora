@@ -231,7 +231,7 @@ export default function Home() {
         fallbackNotes = readNotes("kivora-notes-user-" + fallbackUserId);
         setTasks(fallbackTasks); setNotes(fallbackNotes); setWorkspaceUserId(fallbackUserId);
         setAccountEmail(localStorage.getItem("kivora-user-email-" + fallbackUserId) || "Offline account");
-        setShowAuth(false); lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
+        lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
       } else {
         workspaceHydratedRef.current = true;
         setTasks(guestTasks); setNotes(guestNotes); lastSavedSignatureRef.current = signature(guestTasks, guestNotes);
@@ -251,7 +251,7 @@ export default function Home() {
           fallbackNotes = readNotes("kivora-notes-user-" + fallbackUserId);
           setTasks(fallbackTasks); setNotes(fallbackNotes);
           lastSavedSignatureRef.current = JSON.stringify({ tasks: fallbackTasks, notes: fallbackNotes });
-          setWorkspaceUserId(fallbackUserId); setAccountEmail(email); setShowAuth(false);
+          setWorkspaceUserId(fallbackUserId); setAccountEmail(email);
           localStorage.setItem("kivora-last-user-v1", fallbackUserId);
           localStorage.setItem("kivora-user-email-" + fallbackUserId, email);
           const dirtyKey = "kivora-workspace-dirty-" + fallbackUserId;
@@ -259,7 +259,7 @@ export default function Home() {
             setTasks(fallbackTasks); setNotes(fallbackNotes);
             lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
             workspaceHydratedRef.current = true;
-            setCloudStatus("Pending changes will sync when connected"); setCloudReady(true); return;
+            setCloudStatus("Pending changes will sync when connected"); setShowAuth(false); setCloudReady(true); return;
           }
           setCloudStatus("Loading cloud workspace…");
           const response = await apiFetch("/api/workspace", { cache: "no-store" });
@@ -275,7 +275,7 @@ export default function Home() {
           workspaceHydratedRef.current = true;
           setTasks(nextTasks); setNotes(nextNotes);
           setCloudStatus(restoreLocal ? "Restored local workspace · syncing…" : "Cloud workspace loaded");
-          setCloudReady(true);
+          setShowAuth(false); setCloudReady(true);
         } else {
           localStorage.removeItem("kivora-last-user-v1");
           workspaceHydratedRef.current = true;
