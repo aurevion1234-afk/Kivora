@@ -54,6 +54,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       saveTokens(response, data);
       return response;
     }
+    if (action === "resend") {
+      if (!email || !email.includes("@")) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
+      const siteOrigin = new URL(request.url).origin;
+      const callback = new URL("/auth/confirm", siteOrigin).toString();
+      const upstream = await authRequest("resend", {
+        type: "signup",
+        email,
+        options: { emailRedirectTo: callback }
+      });
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) return NextResponse.json({ error: data.msg || data.message || "Unable to resend the verification email. Please wait before trying again." }, { status: upstream.status === 429 ? 429 : 400 });
+      return NextResponse.json({ ok: true, message: "If this address has an unconfirmed Kivora account, a fresh verification email has been requested. Check your inbox and spam folder." });
+    }
     if (action === "recover") {
       if (!email || !email.includes("@")) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
       const upstream = await authRequest("recover", { email });
