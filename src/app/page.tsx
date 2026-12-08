@@ -418,7 +418,7 @@ export default function Home() {
 
           {activeNav === "Planner" && <section className="panel section-workspace">
             <div className="panel-heading"><div><p className="eyebrow">TIME MANAGEMENT</p><h2>Schedule planner</h2></div><span className="week-label">{dateLabel()}</span></div>
-            <p className="section-intro">Assign a time to each task. Changes are saved with your plan on this device.</p>
+            <p className="section-intro">Assign a time to each task. Changes sync with your account when signed in.</p>
             <div className="schedule-editor">{tasks.map(task=><div className="schedule-editor-row" key={task.id}><span className={task.done?"schedule-editor-dot done":"schedule-editor-dot"}></span><div className="task-main"><strong>{task.title}</strong><small>{task.category} · {task.priority} priority</small></div><label className="time-edit-label">TIME<input aria-label={`Time for ${task.title}`} type="time" value={/^([01]\\d|2[0-3]):[0-5]\\d$/.test(task.due)?task.due:""} onChange={e=>setTasks(current=>current.map(t=>t.id===task.id?{...t,due:e.target.value||"Anytime"}:t))}/></label></div>)}{tasks.length===0&&<div className="empty-state">Add tasks to start building your schedule.</div>}</div>
             <div className="schedule-summary"><b>{tasks.filter(t=>!t.done).length} open tasks</b><span>{tasks.filter(t=>t.due!=="Anytime").length} with a scheduled time</span></div>
           </section>}
@@ -449,7 +449,7 @@ export default function Home() {
             <div className="panel-heading"><div><p className="eyebrow">MAKE KIVORA YOURS</p><h2>Settings</h2></div></div>
             <div className="settings-row"><div><strong>Appearance</strong><p>Choose the visual mode for this device.</p></div><button className="setting-toggle" aria-pressed={lightMode} onClick={()=>{const next=!lightMode;setLightMode(next);localStorage.setItem("kivora-light-mode",String(next));}}>{lightMode?"Light mode":"Midnight mode"}</button></div>
             <div className="settings-row"><div><strong>Workspace account</strong><p>{accountEmail || "Guest workspace"} · {accountEmail ? "Authenticated with Supabase" : "Local guest session"}</p></div><button className="setting-toggle" onClick={()=>setProfileOpen(true)}>Account options</button></div>
-            <div className="settings-row"><div><strong>Personal data</strong><p>{tasks.length} tasks and {notes.length} notes stored on this device.</p></div><span className="local-label">{accountEmail ? "CLOUD SYNC" : "LOCAL STORAGE"}</span></div>
+            <div className="settings-row"><div><strong>Personal data</strong><p>{tasks.length} tasks and {notes.length} notes {accountEmail ? "in your cloud workspace." : "stored on this device."}</p></div><span className="local-label">{accountEmail ? "CLOUD SYNC" : "LOCAL STORAGE"}</span></div>
           </section>}
           <footer className="footer-note">KIVORA <span>·</span> MAKE SPACE FOR WHAT MATTERS {accountEmail && <span className="cloud-status" role="status">· {cloudStatus || "Cloud sync ready"}</span>}</footer>
         </div>
