@@ -194,12 +194,13 @@ export default function Home() {
   const [cloudReady, setCloudReady] = useState(false);
   const [cloudStatus, setCloudStatus] = useState("");
   const [signingOut, setSigningOut] = useState(false);
-  const [networkOnline, setNetworkOnline] = useState(true);
+  const [networkOnline, setNetworkOnline] = useState(false);
   const [syncRetryToken, setSyncRetryToken] = useState(0);
   const lastSavedSignatureRef = useRef<string | null>(null);
   const workspaceSnapshotRef = useRef({ tasks, notes });
   const syncInFlightRef = useRef(false);
   const workspaceHydratedRef = useRef(false);
+  const needsCloudRecoveryRef = useRef(false);
 
   useEffect(() => {
     const online = () => setNetworkOnline(true);
@@ -275,12 +276,13 @@ export default function Home() {
           workspaceHydratedRef.current = true;
           setTasks(nextTasks); setNotes(nextNotes);
           setCloudStatus(restoreLocal ? "Restored local workspace · syncing…" : "Cloud workspace loaded");
+          needsCloudRecoveryRef.current = false;
           setShowAuth(false); setCloudReady(true);
         } else {
           localStorage.removeItem("kivora-last-user-v1");
           workspaceHydratedRef.current = true;
           setWorkspaceUserId(""); setAccountEmail(""); setTasks(guestTasks); setNotes(guestNotes);
-          lastSavedSignatureRef.current = signature(guestTasks, guestNotes); setCloudReady(true);
+          lastSavedSignatureRef.current = signature(guestTasks, guestNotes); needsCloudRecoveryRef.current = false; setCloudReady(true);
         }
       } catch (error) {
         if (!active) return;
@@ -290,7 +292,9 @@ export default function Home() {
           setShowAuth(false); setCloudReady(false);
           workspaceHydratedRef.current = true;
           setCloudStatus("Offline · changes are saved on this device");
+          needsCloudRecoveryRef.current = true;
           lastSavedSignatureRef.current = signature(fallbackTasks, fallbackNotes);
+          setSyncRetryToken(value => value + 1);
         } else {
           setCloudReady(false); setCloudStatus(error instanceof Error ? error.message : "Cloud sync unavailable");
         }
@@ -303,7 +307,7 @@ export default function Home() {
   workspaceSnapshotRef.current = { tasks, notes };
 
   useEffect(() => {
-    if (!networkOnline || !workspaceUserId || cloudReady) return;
+    if (!networkOnline || !workspaceUserId || cloudReady || !needsCloudRecoveryRef.current) return;
     let active = true;
     async function recoverCloud() {
       try {
@@ -320,12 +324,12 @@ export default function Home() {
           const nextNotes = Array.isArray(remote.notes) ? remote.notes : [];
           if (active) { lastSavedSignatureRef.current = JSON.stringify({ tasks: nextTasks, notes: nextNotes }); workspaceHydratedRef.current = true; setTasks(nextTasks); setNotes(nextNotes); }
         }
-        if (active) { setCloudReady(true); setCloudStatus(localStorage.getItem(dirtyKey) === "1" ? "Pending changes · syncing…" : "Cloud workspace restored"); }
+        if (active) { needsCloudRecoveryRef.current = false; setCloudReady(true); setCloudStatus(localStorage.getItem(dirtyKey) === "1" ? "Pending changes · syncing…" : "Cloud workspace restored"); }
       } catch (error) { if (active) setCloudStatus(error instanceof Error ? error.message : "Cloud reconnect failed"); }
     }
     void recoverCloud();
     return () => { active = false; };
-  }, [networkOnline, workspaceUserId, cloudReady]);
+  }, [networkOnline, workspaceUserId, cloudReady, syncRetryToken]);
 
   useEffect(() => {
     if (!loaded || !workspaceHydratedRef.current) return;
