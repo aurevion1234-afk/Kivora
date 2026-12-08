@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
   try {
     const [tasksRes, notesRes] = await Promise.all([
       supabase(request, "kivora_tasks?select=id,title,category,priority,due,done&order=created_at.asc"),
-      supabase(request, "kivora_notes?select=id,content,created_at&order=created_at.desc")
+      supabase(request, "kivora_notes?select=id,content&order=created_at.desc")
     ]);
     if (tasksRes.status === 401 || notesRes.status === 401) return error("Your session expired. Sign in again to sync your workspace.", 401);
     if (!tasksRes.ok || !notesRes.ok) return error("Unable to load your cloud workspace. Check the database permissions and migration.", 502);
