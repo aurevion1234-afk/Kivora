@@ -1,6 +1,6 @@
 "use client";
 
-const API_ORIGIN = (import.meta as ImportMeta & { env: { VITE_KIVORA_API_URL?: string } }).env.VITE_KIVORA_API_URL || "https://kivora-kavyas-projects-0c497e61.vercel.app";
+const API_ORIGIN = typeof window !== "undefined" && window.location.hostname === "localhost" ? "https://kivora-kavyas-projects-0c497e61.vercel.app" : window.location.origin;
 async function apiFetch(path: string, init?: RequestInit) {
   return fetch(new URL(path, API_ORIGIN).toString(), { ...init, credentials: "include" });
 }
