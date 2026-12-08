@@ -10,7 +10,7 @@ async function apiFetch(path: string, init?: RequestInit) {
   return fetch(new URL(path, getApiOrigin()).toString(), { ...init, credentials: "include" });
 }
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Task = {
   id: string;
@@ -174,6 +174,10 @@ export default function Home() {
   const [customRingtoneUrl, setCustomRingtoneUrl] = useState("");
   const [customRingtoneName, setCustomRingtoneName] = useState("");
   const [focusSessions, setFocusSessions] = useState<Array<{ completedAt: string; minutes: number; taskTitle: string }>>([]);
+  const focusAudioRef = useRef<HTMLAudioElement | null>(null);
+  const focusAudioContextRef = useRef<AudioContext | null>(null);
+  const completedFocusEndRef = useRef<number | null>(null);
+  const focusLiveRef = useRef({ tasks, focusTaskId, focusDuration, ringtone, ringtoneVolume, customRingtoneUrl });
   const [notes, setNotes] = useState<Note[]>([]);
   const [newNote, setNewNote] = useState("");
   const [lightMode, setLightMode] = useState(false);
@@ -304,61 +308,54 @@ export default function Home() {
     localStorage.setItem("kivora-focus-settings-v1", JSON.stringify({ duration: focusDuration, ringtone, volume: ringtoneVolume }));
   }, [focusDuration, ringtone, ringtoneVolume]);
 
+  focusLiveRef.current = { tasks, focusTaskId, focusDuration, ringtone, ringtoneVolume, customRingtoneUrl };
+  function stopFocusAudio() {
+    if (focusAudioRef.current) { focusAudioRef.current.pause(); focusAudioRef.current.currentTime = 0; focusAudioRef.current = null; }
+    if (focusAudioContextRef.current) { void focusAudioContextRef.current.close().catch(() => {}); focusAudioContextRef.current = null; }
+  }
+  function playFocusRingtone() {
+    stopFocusAudio();
+    const { ringtone: selected, ringtoneVolume: volume, customRingtoneUrl: customUrl } = focusLiveRef.current;
+    if (volume <= 0) return;
+    if (selected === "custom") {
+      if (!customUrl) return;
+      const audio = new Audio(customUrl); audio.volume = volume / 100; focusAudioRef.current = audio;
+      void audio.play().catch(() => { focusAudioRef.current = null; });
+      audio.onended = () => { if (focusAudioRef.current === audio) focusAudioRef.current = null; };
+      return;
+    }
+    try {
+      const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) return;
+      const context = new AudioContextClass(); focusAudioContextRef.current = context;
+      const patterns: Record<string, number[]> = { "soft-chime": [659.25,783.99,987.77], "gentle-bell": [523.25,659.25,783.99,659.25], "deep-pulse": [392,392,523.25] };
+      (patterns[selected] || patterns["soft-chime"]).forEach((frequency,index) => {
+        const oscillator=context.createOscillator(), gain=context.createGain(), at=context.currentTime+index*.28;
+        oscillator.type="sine"; oscillator.frequency.value=frequency;
+        gain.gain.setValueAtTime(.0001,at); gain.gain.exponentialRampToValueAtTime(Math.max(.001,volume/100*.18),at+.025); gain.gain.exponentialRampToValueAtTime(.0001,at+.42);
+        oscillator.connect(gain); gain.connect(context.destination); oscillator.start(at); oscillator.stop(at+.45);
+      });
+      window.setTimeout(()=>{if(focusAudioContextRef.current===context)focusAudioContextRef.current=null;void context.close().catch(()=>{});},1800);
+    } catch { /* Audio may be unavailable. */ }
+  }
+  useEffect(() => () => stopFocusAudio(), []);
   useEffect(() => {
     if (!focusRunning || focusEndsAt === null) return;
-    const updateRemaining = () => {
-      const remaining = Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000));
-      setFocusSeconds(remaining);
-      if (remaining === 0) {
-        setFocusRunning(false);
-        setFocusEndsAt(null);
-        const taskTitle = tasks.find(task => task.id === focusTaskId)?.title || "Unassigned focus";
-        const session = { completedAt: new Date().toISOString(), minutes: focusDuration, taskTitle };
-        setFocusSessions(current => {
-          const next = [session, ...current].slice(0, 30);
-          localStorage.setItem("kivora-focus-history-v1", JSON.stringify(next));
-          return next;
-        });
-        if (ringtone === "custom" && customRingtoneUrl) {
-          const audio = new Audio(customRingtoneUrl);
-          audio.volume = ringtoneVolume / 100;
-          void audio.play().catch(() => {});
-        } else {
-          try {
-            const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-            if (AudioContextClass) {
-              const context = new AudioContextClass();
-              const patterns: Record<string, number[]> = {
-                "soft-chime": [659.25, 783.99, 987.77],
-                "gentle-bell": [523.25, 659.25, 783.99, 659.25],
-                "deep-pulse": [392, 392, 523.25]
-              };
-              const notes = patterns[ringtone] || patterns["soft-chime"];
-              notes.forEach((frequency, index) => {
-                const oscillator = context.createOscillator();
-                const gain = context.createGain();
-                const start = context.currentTime + index * 0.28;
-                oscillator.type = "sine";
-                oscillator.frequency.value = frequency;
-                gain.gain.setValueAtTime(0.0001, start);
-                gain.gain.exponentialRampToValueAtTime(Math.max(0.001, ringtoneVolume / 100 * 0.18), start + 0.025);
-                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
-                oscillator.connect(gain); gain.connect(context.destination);
-                oscillator.start(start); oscillator.stop(start + 0.45);
-              });
-              window.setTimeout(() => void context.close(), 1800);
-            }
-          } catch { /* Audio may be unavailable or blocked by device settings. */ }
-        }
-        if ("Notification" in window && Notification.permission === "granted") {
-          new Notification("Focus session complete", { body: taskTitle + " · " + focusDuration + " minutes" });
-        }
+    const sessionEnd=focusEndsAt;
+    const updateRemaining=()=>{
+      const remaining=Math.max(0,Math.ceil((sessionEnd-Date.now())/1000)); setFocusSeconds(remaining);
+      if(remaining===0 && completedFocusEndRef.current!==sessionEnd){
+        completedFocusEndRef.current=sessionEnd; setFocusRunning(false); setFocusEndsAt(null);
+        const live=focusLiveRef.current, taskTitle=live.tasks.find(task=>task.id===live.focusTaskId)?.title||"Unassigned focus";
+        const session={completedAt:new Date().toISOString(),minutes:live.focusDuration,taskTitle};
+        setFocusSessions(current=>{const next=[session,...current].slice(0,30);localStorage.setItem("kivora-focus-history-v1",JSON.stringify(next));return next;});
+        playFocusRingtone();
+        if("Notification" in window && Notification.permission==="granted") new Notification("Focus session complete",{body:taskTitle+" · "+live.focusDuration+" minutes"});
       }
     };
-    updateRemaining();
-    const timer = window.setInterval(updateRemaining, 250);
-    return () => window.clearInterval(timer);
-  }, [focusRunning, focusEndsAt, focusDuration, focusTaskId, tasks, ringtone, ringtoneVolume, customRingtoneUrl]);
+    updateRemaining(); const timer=window.setInterval(updateRemaining,250); return ()=>window.clearInterval(timer);
+  }, [focusRunning, focusEndsAt]);
+
   function saveNotes(next: Note[]) { setNotes(next); }
 
   const completed = tasks.filter(t => t.done).length;
@@ -557,7 +554,7 @@ export default function Home() {
               <label className="focus-setting-row">RINGTONE<select value={ringtone} onChange={e=>setRingtone(e.target.value)}><option value="soft-chime">Soft chime</option><option value="gentle-bell">Gentle bell</option><option value="deep-pulse">Deep pulse</option><option value="custom">Uploaded audio</option></select></label>
               {ringtone==="custom" && <label className="focus-setting-row">CUSTOM AUDIO<input type="file" accept="audio/*" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(customRingtoneUrl)URL.revokeObjectURL(customRingtoneUrl);setCustomRingtoneUrl(URL.createObjectURL(file));setCustomRingtoneName(file.name);}}/><small>{customRingtoneName || "Choose an audio file. It remains available until this app session ends."}</small></label>}
               <div className="focus-volume"><label htmlFor="focus-volume">VOLUME <strong>{ringtoneVolume}%</strong></label><input id="focus-volume" type="range" min="0" max="100" value={ringtoneVolume} onChange={e=>setRingtoneVolume(Number(e.target.value))}/></div>
-              <button type="button" className="setting-toggle" onClick={()=>{if(ringtone==="custom"&&customRingtoneUrl){const audio=new Audio(customRingtoneUrl);audio.volume=ringtoneVolume/100;void audio.play().catch(()=>{});}else{const AudioContextClass=window.AudioContext||(window as typeof window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;if(!AudioContextClass)return;const context=new AudioContextClass();const notes=ringtone==="gentle-bell"?[523.25,659.25,783.99,659.25]:ringtone==="deep-pulse"?[392,392,523.25]:[659.25,783.99,987.77];notes.forEach((frequency,index)=>{const oscillator=context.createOscillator();const gain=context.createGain();const start=context.currentTime+index*.28;oscillator.frequency.value=frequency;gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(Math.max(.001,ringtoneVolume/100*.18),start+.025);gain.gain.exponentialRampToValueAtTime(.0001,start+.42);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(start);oscillator.stop(start+.45);});window.setTimeout(()=>void context.close(),1800);}}}>Preview ringtone</button>
+              <button type="button" className="setting-toggle" onClick={playFocusRingtone}>Preview ringtone</button>
               <p className="focus-audio-note">Sound plays when Kivora is open and able to run audio. Background and locked-screen alerts depend on Android notification permissions and native alarm support.</p>
             </div>
             <div className="focus-history"><div className="focus-settings-heading"><div><strong>Recent sessions</strong><p>{focusSessions.length} recorded sessions on this device</p></div></div>{focusSessions.length===0?<p className="empty-state">Completed focus sessions will appear here.</p>:focusSessions.slice(0,5).map((session,index)=><div className="focus-history-row" key={session.completedAt+index}><span>{session.taskTitle}</span><strong>{session.minutes} min</strong><small>{new Date(session.completedAt).toLocaleDateString()}</small></div>)}</div>
