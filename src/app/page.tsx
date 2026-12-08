@@ -62,6 +62,26 @@ function AuthScreen({ onGuest, onAuthenticated }: { onGuest: () => void; onAuthe
     } finally { setBusy(false); }
   }
 
+  async function resendVerification() {
+    if (!email || !email.includes("@")) {
+      setMessage("Enter your email address first.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/auth/resend", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to resend verification email.");
+      setMessage(data.message);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to resend verification email.");
+    } finally { setBusy(false); }
+  }
+
   async function recoverPassword() {
     setBusy(true);
     setMessage("");
@@ -118,6 +138,7 @@ function AuthScreen({ onGuest, onAuthenticated }: { onGuest: () => void; onAuthe
             {mode === "signin" && <button className="auth-forgot" type="button" onClick={recoverPassword} disabled={busy}>Forgot password?</button>}
             <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait..." : mode === "signup" ? "Create my account" : "Sign in"} <span>↗</span></button>
           </form>
+          {mode === "signup" && <button className="auth-forgot" type="button" onClick={resendVerification} disabled={busy}>Resend verification email</button>}
           {message && <p className="auth-message" role="status">{message}</p>}
           <div className="auth-divider"><span /> OR <span /></div>
           <button className="guest-button" type="button" onClick={onGuest}>Explore the workspace as a guest <span>→</span></button>
