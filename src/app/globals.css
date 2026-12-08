@@ -255,3 +255,23 @@ html,body{background:#08091d;color:var(--text)}
 .focus-history-row small{grid-column:1/-1;color:#817b9e;font-size:9px}
 .focus-task-picker select:disabled{opacity:.65}
 @media(max-width:430px){.focus-settings,.focus-history{padding:15px}.focus-setting-row{grid-template-columns:1fr;gap:8px}.focus-setting-row small{grid-column:1}.focus-custom-duration{gap:7px}}
+
+
+/* Offline workspace connectivity indicator */
+.workspace-connectivity {
+  max-width: min(48vw, 360px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 11px;
+  border: 1px solid rgba(155, 140, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(155, 140, 255, 0.07);
+  color: var(--muted, #a7abc2);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+@media (max-width: 640px) {
+  .workspace-connectivity { max-width: 46vw; font-size: 9px; padding: 6px 8px; }
+}
