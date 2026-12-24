@@ -275,3 +275,6 @@ html,body{background:#08091d;color:var(--text)}
 @media (max-width: 640px) {
   .workspace-connectivity { max-width: 46vw; font-size: 9px; padding: 6px 8px; }
 }
+
+/* Keep the greeting action unobstructed on tablet-sized layouts. */
+@media(max-width:1050px){.hero-mascot{display:none!important}.hero-copy{max-width:72%}}
