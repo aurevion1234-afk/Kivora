@@ -275,3 +275,9 @@ html,body{background:#08091d;color:var(--text)}
 @media (max-width: 640px) {
   .workspace-connectivity { max-width: 46vw; font-size: 9px; padding: 6px 8px; }
 }
+
+
+/* Keep the home greeting CTA unobstructed on tablet and mobile layouts. */
+.welcome-row .hero-mascot {
+  display: none !important;
+}
