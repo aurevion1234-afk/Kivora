@@ -278,3 +278,55 @@ html,body{background:#08091d;color:var(--text)}
 
 /* Keep the greeting action unobstructed on tablet-sized layouts. */
 @media(max-width:1050px){.hero-mascot{display:none!important}.hero-copy{max-width:72%}}
+
+
+/* Galactic atmosphere for the greeting banner (keeps content and CTA above the art). */
+.welcome-row{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at 76% 18%,rgba(112,72,218,.42),transparent 34%),
+    radial-gradient(ellipse at 58% 105%,rgba(52,48,137,.36),transparent 48%),
+    linear-gradient(112deg,#100e2b 0%,#17113c 52%,#0b1028 100%);
+  border:1px solid rgba(151,126,255,.22);
+  box-shadow:0 18px 48px rgba(0,0,0,.28),inset 0 0 55px rgba(106,77,210,.10);
+}
+.welcome-row::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  opacity:.72;
+  background-image:
+    radial-gradient(2px 2px at 8% 24%,rgba(255,255,255,.9) 50%,transparent 100%),
+    radial-gradient(1.5px 1.5px at 19% 72%,rgba(220,211,255,.9) 50%,transparent 100%),
+    radial-gradient(2px 2px at 34% 18%,rgba(255,255,255,.8) 50%,transparent 100%),
+    radial-gradient(1px 1px at 46% 82%,rgba(211,199,255,.8) 50%,transparent 100%),
+    radial-gradient(2px 2px at 62% 34%,rgba(255,255,255,.85) 50%,transparent 100%),
+    radial-gradient(1px 1px at 78% 76%,rgba(226,217,255,.8) 50%,transparent 100%),
+    radial-gradient(2px 2px at 91% 22%,rgba(255,255,255,.85) 50%,transparent 100%);
+  background-size:100% 100%;
+}
+.welcome-row::after{
+  content:"";
+  position:absolute;
+  z-index:0;
+  width:42%;
+  height:145%;
+  right:8%;
+  top:-25%;
+  pointer-events:none;
+  border-radius:50%;
+  background:radial-gradient(ellipse,rgba(137,91,255,.20),rgba(73,54,164,.09) 42%,transparent 72%);
+  filter:blur(12px);
+}
+.welcome-row > *{position:relative;z-index:1}
+.light-mode .welcome-row{
+  background:
+    radial-gradient(ellipse at 76% 18%,rgba(132,101,221,.28),transparent 34%),
+    radial-gradient(ellipse at 58% 105%,rgba(104,99,191,.18),transparent 48%),
+    linear-gradient(112deg,#29204d 0%,#393067 52%,#242b50 100%);
+  border-color:rgba(129,103,205,.35);
+}
